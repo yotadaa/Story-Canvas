@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { motion } from 'framer-motion';
 import { useNavigate, Link } from 'react-router-dom';
 import { KeyRound, Mail, User } from 'lucide-react';
 
@@ -17,7 +16,7 @@ const Register = () => {
         setLoading(true);
 
         try {
-            const response = await fetch('http://localhost:8000/auth/register', {
+            const response = await fetch('http://localhost:8000/api/auth/register', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -31,9 +30,10 @@ const Register = () => {
             }
 
             // Immediately login after registration
-            const loginResp = await fetch('http://localhost:8000/auth/login', {
+            const loginResp = await fetch('http://localhost:8000/api/auth/login', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                credentials: 'include',
                 body: new URLSearchParams({ username: email, password: password }).toString()
             });
 

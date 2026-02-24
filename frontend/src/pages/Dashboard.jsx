@@ -18,9 +18,10 @@ const Dashboard = () => {
     const fetchProjects = async () => {
         try {
             const response = await api.get('/projects/');
-            setProjects(response.data);
+            setProjects(Array.isArray(response.data) ? response.data : []);
         } catch (error) {
             console.error('Failed to fetch projects:', error);
+            setProjects([]);
         } finally {
             setLoading(false);
         }
@@ -33,7 +34,8 @@ const Dashboard = () => {
                 title: newProjectTitle,
                 description: 'A new writing project.'
             });
-            setProjects([...projects, response.data]);
+            const currentList = Array.isArray(projects) ? projects : [];
+            setProjects([...currentList, response.data]);
         } catch (error) {
             console.error('Failed to create project:', error);
         }
@@ -133,7 +135,7 @@ const Dashboard = () => {
                     </div>
                 ) : (
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                        {projects.map((project) => (
+                        {(Array.isArray(projects) ? projects : []).map((project) => (
                             <Link key={project.id} to={`/project/${project.id}`} className="block">
                                 <motion.div
                                     className="bg-white/60 backdrop-blur-xl p-6 rounded-2xl border border-white/60 shadow-[0_8px_30px_rgb(0,0,0,0.04)] cursor-pointer h-full flex flex-col justify-between group relative"

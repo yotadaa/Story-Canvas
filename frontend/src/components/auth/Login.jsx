@@ -16,9 +16,10 @@ const Login = () => {
         setLoading(true);
 
         try {
-            const response = await fetch('http://localhost:8000/auth/login', {
+            const response = await fetch('http://localhost:8000/api/auth/login', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                credentials: 'include',
                 body: new URLSearchParams({ username: email, password }).toString(),
             });
 

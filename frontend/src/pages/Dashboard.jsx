@@ -326,7 +326,7 @@ const Dashboard = () => {
                             initial={{ opacity: 0, scale: 0.96, y: 20 }}
                             animate={{ opacity: 1, scale: 1, y: 0 }}
                             exit={{ opacity: 0, scale: 0.96, y: 20 }}
-                            className="relative z-10 w-full max-w-3xl h-[85vh] bg-theme-node rounded-[2rem] shadow-[0_24px_60px_rgba(0,0,0,0.18)] border border-white/40 overflow-hidden theme-panel"
+                            className="relative z-10 w-full max-w-3xl h-[85vh] bg-white/90 backdrop-blur-[32px] rounded-[2rem] shadow-[0_24px_60px_rgba(0,0,0,0.18)] border border-white/50 overflow-hidden theme-panel"
                         >
                             <SettingsPanel mode="global" />
                         </motion.div>

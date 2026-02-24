@@ -5,6 +5,7 @@ import useStore from '../../store/useStore';
 import CustomSelect from '../ui/CustomSelect';
 import CustomInput from '../ui/CustomInput';
 import CustomTextArea from '../ui/CustomTextArea';
+import { NODE_TYPES } from '../../constants/nodeTypes';
 
 const CharacterNode = ({ id, data, selected }) => {
     const updateNodeData = useStore(state => state.updateNodeData);
@@ -22,6 +23,13 @@ const CharacterNode = ({ id, data, selected }) => {
 
     const onDelete = () => {
         removeNode(id);
+    };
+
+    const currentType = NODE_TYPES.find((t) => t.value === (data.type || 'character')) || NODE_TYPES[4];
+
+    const onTypeChange = (evt) => {
+        const newType = evt.target.value;
+        updateNodeData(id, { type: newType, label: newType.charAt(0).toUpperCase() + newType.slice(1) });
     };
 
     const onAddFollowUp = () => {
@@ -68,9 +76,15 @@ const CharacterNode = ({ id, data, selected }) => {
                     <button onClick={onDelete} className="w-3 h-3 rounded-full bg-red-400 hover:bg-red-500 shadow-sm border border-red-500/20" />
                 </div>
 
-                <div className="flex-1 flex justify-center items-center gap-1.5 text-indigo-600">
+                <div className="flex-1 flex items-center justify-center gap-1 text-indigo-600 relative z-20">
                     <User size={10} className="shrink-0" />
-                    <span className="font-bold text-[10px] uppercase tracking-wider">Character Intro</span>
+                    <CustomSelect
+                        value={data.type || 'character'}
+                        onChange={onTypeChange}
+                        options={NODE_TYPES}
+                        className="text-center max-w-[120px]"
+                        labelStyle={{ color: currentType.color, fontSize: '10px', fontWeight: 'bold', textTransform: 'uppercase', letterSpacing: '0.04em' }}
+                    />
                 </div>
                 <div className="flex gap-1 items-center">
                     <button onClick={() => openBubbleSettings(id)} className="text-gray-400 hover:text-gray-600 bg-gray-50 hover:bg-gray-100 rounded p-1 opacity-0 group-hover:opacity-100 transition-opacity" title="Bubble Settings">

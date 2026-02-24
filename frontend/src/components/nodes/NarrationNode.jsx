@@ -5,6 +5,7 @@ import useStore from '../../store/useStore';
 import CustomSelect from '../ui/CustomSelect';
 import CustomInput from '../ui/CustomInput';
 import CustomTextArea from '../ui/CustomTextArea';
+import { NODE_TYPES } from '../../constants/nodeTypes';
 
 const NarrationNode = ({ id, data, selected }) => {
     const updateNodeData = useStore(state => state.updateNodeData);
@@ -25,17 +26,7 @@ const NarrationNode = ({ id, data, selected }) => {
         removeNode(id);
     };
 
-    const nodeTypes = [
-        { value: 'narration', label: 'Narration', color: '#3B82F6' },
-        { value: 'dialogue', label: 'Dialogue', color: '#D946EF' },
-        { value: 'action', label: 'Action', color: '#F43F5E' },
-        { value: 'place', label: 'Place', color: '#10B981' },
-        { value: 'character', label: 'Character', color: '#6366F1' },
-        { value: 'emotion', label: 'Emotion', color: '#F97316' },
-        { value: 'decision', label: 'Decision', color: '#F59E0B' },
-    ];
-
-    const currentType = nodeTypes.find(t => t.value === (data.type || 'narration')) || nodeTypes[0];
+    const currentType = NODE_TYPES.find(t => t.value === (data.type || 'narration')) || NODE_TYPES[0];
 
     const onTypeChange = (evt) => {
         const newType = evt.target.value;
@@ -90,7 +81,7 @@ const NarrationNode = ({ id, data, selected }) => {
                     <CustomSelect
                         value={data.type || 'narration'}
                         onChange={onTypeChange}
-                        options={nodeTypes}
+                        options={NODE_TYPES}
                         className="text-center"
                         labelStyle={{ color: currentType.color, fontSize: '10px', fontWeight: 'bold', textTransform: 'uppercase', letterSpacing: '0.05em' }}
                     />

@@ -44,9 +44,9 @@ const CustomSelect = ({ value, onChange, options, placeholder = "Select...", cla
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={{ opacity: 0, y: 5, scale: 0.95 }}
                         transition={{ duration: 0.15 }}
-                        className="absolute left-1/2 -translate-x-1/2 top-full mt-2 w-44 bg-theme-node/80 backdrop-blur-[28px] border border-[var(--surface-border)] rounded-lg shadow-[0_16px_32px_rgba(0,0,0,0.16)] overscroll-contain z-9999 overflow-hidden p-0.5"
+                        className="absolute left-1/2 -translate-x-1/2 top-full mt-2 w-44 border border-[var(--surface-border)] rounded-lg shadow-[0_16px_32px_rgba(0,0,0,0.16)] overscroll-contain z-9999 overflow-hidden p-0.5 bg-white/50"
                     >
-                        <div className="max-h-60 overflow-y-auto custom-scrollbar">
+                        <div className="max-h-60 overflow-y-auto custom-scrollbar bg-theme-node backdrop-blur-[28px]">
                             {options.map((option) => (
                                 <button
                                     key={option.value}

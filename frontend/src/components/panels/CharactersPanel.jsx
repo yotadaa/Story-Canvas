@@ -6,7 +6,6 @@ import {
     Search,
     Trash2,
     Edit2,
-    Eye,
     Image as ImageIcon,
     Link2,
     X
@@ -57,6 +56,13 @@ const CharactersPanel = () => {
     const [editingChar, setEditingChar] = useState(null);
     const [detailChar, setDetailChar] = useState(null);
     const [formData, setFormData] = useState(createEmptyCharacterForm());
+    
+    const handleCardKeyDown = (event, character) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            setDetailChar(character);
+        }
+    };
 
     const filteredCharacters = characters.filter((character) =>
         character.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -174,7 +180,11 @@ const CharactersPanel = () => {
                             key={character.id}
                             initial={{ opacity: 0, y: 10 }}
                             animate={{ opacity: 1, y: 0 }}
-                            className="bg-theme-node backdrop-blur-xl border border-white/60 rounded-2xl p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_12px_40px_rgb(0,0,0,0.08)] transition-all group relative flex flex-col h-full theme-panel"
+                            className="bg-theme-node backdrop-blur-xl border border-white/60 rounded-2xl p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_12px_40px_rgb(0,0,0,0.08)] transition-all group relative flex flex-col h-full theme-panel cursor-pointer"
+                            onClick={() => setDetailChar(character)}
+                            onKeyDown={(event) => handleCardKeyDown(event, character)}
+                            role="button"
+                            tabIndex={0}
                         >
                             <div className="flex items-start gap-4 mb-4">
                                 <div className="w-12 h-12 rounded-full overflow-hidden shrink-0 flex items-center justify-center relative border-2 border-white shadow-sm" style={{ backgroundColor: (character.color || '#cbd5f5') + '22', borderColor: (character.color || '#cbd5f5') + '66' }}>
@@ -199,13 +209,24 @@ const CharactersPanel = () => {
                             </div>
 
                             <div className="absolute top-4 right-4 opacity-0 group-hover:opacity-100 transition-opacity flex gap-1.5 bg-theme-node backdrop-blur-md p-1 rounded-lg border border-white/20 shadow-sm">
-                                <button onClick={() => setDetailChar(character)} className="p-1.5 text-theme-text-muted hover:text-theme-accent hover:bg-white/10 rounded-md transition-colors" title="Detail">
-                                    <Eye size={14} />
-                                </button>
-                                <button onClick={() => handleOpenForm(character)} className="p-1.5 text-theme-text-muted hover:text-theme-accent hover:bg-white/10 rounded-md transition-colors" title="Edit">
+                                <button
+                                    onClick={(event) => {
+                                        event.stopPropagation();
+                                        handleOpenForm(character);
+                                    }}
+                                    className="p-1.5 text-theme-text-muted hover:text-theme-accent hover:bg-white/10 rounded-md transition-colors"
+                                    title="Edit"
+                                >
                                     <Edit2 size={14} />
                                 </button>
-                                <button onClick={() => removeCharacter(character.id)} className="p-1.5 text-theme-text-muted hover:text-rose-400 hover:bg-white/10 rounded-md transition-colors" title="Delete">
+                                <button
+                                    onClick={(event) => {
+                                        event.stopPropagation();
+                                        removeCharacter(character.id);
+                                    }}
+                                    className="p-1.5 text-theme-text-muted hover:text-rose-400 hover:bg-white/10 rounded-md transition-colors"
+                                    title="Delete"
+                                >
                                     <Trash2 size={14} />
                                 </button>
                             </div>

@@ -5,20 +5,19 @@ const mentionBoundaryChars = new Set([' ', '\n', '\t', '', '.', ',', ';', ':', '
 
 const isMentionBoundary = (char) => !char || mentionBoundaryChars.has(char);
 
-const escapeHtml = (unsafe = '') => {
-    return unsafe
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#039;');
-};
+const buildHighlightSegments = (text, mentions) => {
+    const segments = [];
+    if (!text) return segments;
+    let buffer = '';
 
-const buildHighlightHtml = (text, mentions) => {
-    if (!text) return '';
+    const flushBuffer = () => {
+        if (buffer) {
+            segments.push({ text: buffer });
+            buffer = '';
+        }
+    };
+
     let idx = 0;
-    let html = '';
-
     while (idx < text.length) {
         let matched = null;
         for (const mention of mentions) {
@@ -34,21 +33,18 @@ const buildHighlightHtml = (text, mentions) => {
         }
 
         if (matched) {
-            html += `<span class="mention-highlight" style="color:${matched.color};border-color:${matched.color}">${escapeHtml(matched.name)}</span>`;
+            flushBuffer();
+            segments.push({ mention: matched });
             idx += matched.name.length;
             continue;
         }
 
-        const char = text[idx];
-        if (char === '\n') {
-            html += '<br />';
-        } else {
-            html += escapeHtml(char);
-        }
+        buffer += text[idx];
         idx += 1;
     }
 
-    return html;
+    flushBuffer();
+    return segments;
 };
 
 const TYPE_FALLBACK_COLOR = {
@@ -73,6 +69,8 @@ const CustomTextArea = ({
     const [cursorPos, setCursorPos] = useState(null);
     const [scrollTop, setScrollTop] = useState(0);
     const textareaRef = useRef(null);
+    const overlayRef = useRef(null);
+    const [mentionPreview, setMentionPreview] = useState(null);
 
     const syncAutoHeight = (textarea) => {
         if (!textarea || !autoResize) return;
@@ -81,7 +79,10 @@ const CustomTextArea = ({
     };
 
     useEffect(() => {
-        syncAutoHeight(textareaRef.current);
+        const textarea = textareaRef.current;
+        if (!textarea || !autoResize) return;
+        textarea.style.height = 'auto';
+        textarea.style.height = `${textarea.scrollHeight}px`;
     }, [value, autoResize]);
 
     const mentionSources = useMemo(() => {
@@ -92,7 +93,8 @@ const CustomTextArea = ({
                 id: `char_${c.id}`,
                 type: 'Character',
                 name: c.name,
-                color: c.color || TYPE_FALLBACK_COLOR.Character
+                color: c.color || TYPE_FALLBACK_COLOR.Character,
+                preview: c.description || 'No description provided yet.'
             });
             if (Array.isArray(c.aliases)) {
                 c.aliases
@@ -102,7 +104,8 @@ const CustomTextArea = ({
                             id: `char_alias_${c.id}_${index}`,
                             type: 'Character',
                             name: alias.trim(),
-                            color: c.color || TYPE_FALLBACK_COLOR.Character
+                            color: c.color || TYPE_FALLBACK_COLOR.Character,
+                            preview: c.description || 'No description provided yet.'
                         });
                     });
             }
@@ -113,7 +116,8 @@ const CustomTextArea = ({
                 id: `loc_${l.id}`,
                 type: 'Place',
                 name: l.name,
-                color: l.color || TYPE_FALLBACK_COLOR.Place
+                color: l.color || TYPE_FALLBACK_COLOR.Place,
+                preview: l.description || l.climate || 'No details provided yet.'
             });
         });
         const dedupedByName = new Map();
@@ -137,7 +141,7 @@ const CustomTextArea = ({
         ? mentionSources.filter(item => item.name.toLowerCase().includes(mentionQuery.toLowerCase()))
         : mentionSources;
 
-    const highlightedMarkup = useMemo(() => buildHighlightHtml(value || '', mentionMatches), [value, mentionMatches]);
+    const mentionSegments = useMemo(() => buildHighlightSegments(value || '', mentionMatches), [value, mentionMatches]);
 
     const insertMention = (item) => {
         const currentValue = value || '';
@@ -163,6 +167,23 @@ const CustomTextArea = ({
                 textareaRef.current.selectionEnd = beforeClick.length + insertedText.length;
             }
         }, 0);
+    };
+
+    const handleMentionPointer = (mention, event) => {
+        const overlayEl = overlayRef.current;
+        if (!overlayEl) return;
+        const overlayRect = overlayEl.getBoundingClientRect();
+        const targetRect = event.currentTarget.getBoundingClientRect();
+
+        setMentionPreview({
+            info: mention,
+            top: targetRect.bottom - overlayRect.top + 6,
+            left: targetRect.left - overlayRect.left
+        });
+    };
+
+    const hideMentionPreview = () => {
+        setMentionPreview(null);
     };
 
     const handleKeyDown = (e) => {
@@ -222,6 +243,8 @@ const CustomTextArea = ({
     const textareaStyle = {
         ...style,
         color: 'transparent',
+        WebkitTextFillColor: 'transparent',
+        textShadow: '0 0 0 transparent',
         background: 'transparent',
         caretColor: 'var(--text-primary, #1f2937)',
         whiteSpace: 'pre-wrap',
@@ -241,11 +264,55 @@ const CustomTextArea = ({
     return (
         <div className={structuralWrapperClasses}>
             <div
-                className="mention-overlay absolute inset-0 pointer-events-none z-0 whitespace-pre-wrap break-words"
+                ref={overlayRef}
+                className="mention-overlay border-none absolute inset-0 pointer-events-none z-10 whitespace-pre-wrap break-words"
                 style={overlayStyle}
                 aria-hidden="true"
-                dangerouslySetInnerHTML={{ __html: highlightedMarkup }}
-            />
+            >
+                {mentionSegments.map((segment, idx) => (
+                    segment.mention ? (
+                        <span
+                            key={`${segment.mention.id}-${idx}`}
+                            className="mention-highlight border-none"
+                            role="button"
+                            aria-label={`${segment.mention.type} mentimention-highlighton: ${segment.mention.name}`}
+                            style={{ color: segment.mention.color, borderColor: segment.mention.color }}
+                            onMouseEnter={(event) => handleMentionPointer(segment.mention, event)}
+                            onMouseMove={(event) => handleMentionPointer(segment.mention, event)}
+                            onMouseLeave={hideMentionPreview}
+                            onClick={(event) => {
+                                event.preventDefault();
+                                event.stopPropagation();
+                                handleMentionPointer(segment.mention, event);
+                            }}
+                        >
+                            {segment.mention.name}
+                        </span>
+                    ) : (
+                        segment.text && (
+                            <span key={`text-${idx}`}>
+                                {segment.text}
+                            </span>
+                        )
+                    )
+                ))}
+            </div>
+
+            {mentionPreview && (
+                <div
+                    className="mention-preview-card"
+                    style={{
+                        top: mentionPreview.top,
+                        left: mentionPreview.left
+                    }}
+                >
+                    <p className="text-sm font-semibold text-theme-text">{mentionPreview.info.name}</p>
+                    <p className="text-[9px] uppercase tracking-wider text-theme-text-muted">{mentionPreview.info.type}</p>
+                    <p className="text-xs text-theme-text-muted leading-relaxed mt-1" style={{ maxHeight: '3rem', overflow: 'hidden' }}>
+                        {mentionPreview.info.preview}
+                    </p>
+                </div>
+            )}
             <textarea
                 ref={textareaRef}
                 value={value ?? ''}

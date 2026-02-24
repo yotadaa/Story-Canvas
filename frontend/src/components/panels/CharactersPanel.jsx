@@ -260,6 +260,7 @@ const CharactersPanel = () => {
                                             value={formData.name}
                                             onChange={(event) => setFormData({ ...formData, name: event.target.value })}
                                             placeholder="John Doe"
+                                            className="w-full bg-white/60 border border-gray-200 rounded-xl px-4 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-400 transition-all"
                                         />
                                     </div>
                                     <div className="flex gap-4">
@@ -269,6 +270,7 @@ const CharactersPanel = () => {
                                                 value={formData.role}
                                                 onChange={(event) => setFormData({ ...formData, role: event.target.value })}
                                                 placeholder="Protagonist, Villain..."
+                                                className="w-full bg-white/60 border border-gray-200 rounded-xl px-4 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-400 transition-all"
                                             />
                                         </div>
                                         <div className="flex-1">
@@ -277,7 +279,7 @@ const CharactersPanel = () => {
                                                 type="date"
                                                 value={formData.dob}
                                                 onChange={(event) => setFormData({ ...formData, dob: event.target.value })}
-                                                className="w-full bg-white/50 border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-400 transition-all text-sm text-gray-700"
+                                                className="w-full bg-white/60 border border-gray-200 rounded-xl px-4 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-400 transition-all appearance-none"
                                             />
                                         </div>
                                     </div>
@@ -292,6 +294,7 @@ const CharactersPanel = () => {
                                     value={formData.description}
                                     onChange={(event) => setFormData({ ...formData, description: event.target.value })}
                                     placeholder="Brief background story and visual description..."
+                                    className="w-full bg-white/60 border border-gray-200 rounded-xl px-4 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-400 transition-all"
                                 />
                             </div>
 
@@ -303,6 +306,7 @@ const CharactersPanel = () => {
                                         value={formData.personality}
                                         onChange={(event) => setFormData({ ...formData, personality: event.target.value })}
                                         placeholder="Brave, stubborn, loyal..."
+                                        className="w-full bg-white/60 border border-gray-200 rounded-xl px-4 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-400 transition-all"
                                     />
                                 </div>
                                 <div>
@@ -312,6 +316,7 @@ const CharactersPanel = () => {
                                         value={formData.goals}
                                         onChange={(event) => setFormData({ ...formData, goals: event.target.value })}
                                         placeholder="Determined to find the truth..."
+                                        className="w-full bg-white/60 border border-gray-200 rounded-xl px-4 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-400 transition-all"
                                     />
                                 </div>
                             </div>

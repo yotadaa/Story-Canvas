@@ -1,4 +1,4 @@
-import React, { useCallback, useState, useEffect } from 'react';
+import React, { useCallback, useState, useEffect, useRef } from 'react';
 import ReactFlow, {
     Background,
     Controls,
@@ -18,10 +18,13 @@ import CharacterNode from './nodes/CharacterNode';
 import EmotionNode from './nodes/EmotionNode';
 import DecisionNode from './nodes/DecisionNode';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useParams } from 'react-router-dom';
+import { useParams, useNavigate } from 'react-router-dom';
 import { ChevronRight, ChevronLeft, Plus } from 'lucide-react';
 
 const getRandomOffset = () => Math.floor(Math.random() * 20);
+const DEFAULT_NODE_WIDTH = 280;
+const DEFAULT_NODE_HEIGHT = 200;
+const SNAP_THRESHOLD = 8;
 
 // Map our custom node types
 const nodeTypes = {
@@ -36,6 +39,7 @@ const nodeTypes = {
 
 const Canvas = () => {
     const { projectId } = useParams();
+    const navigate = useNavigate();
     const {
         nodes: allNodes,
         edges: allEdges,
@@ -52,6 +56,9 @@ const Canvas = () => {
     } = useStore();
 
     const [isNavCollapsed, setIsNavCollapsed] = useState(false);
+    const [isShiftPressed, setIsShiftPressed] = useState(false);
+    const keyStateRef = useRef({ shift: false, ctrl: false, meta: false });
+    const dragStateRef = useRef({ nodeId: null, origin: null, lockedAxis: null });
 
     // Filter nodes and edges by the current chapter
     const nodes = React.useMemo(() =>
@@ -66,17 +73,140 @@ const Canvas = () => {
         }),
         [allEdges, allNodes, currentChapterId]);
 
+    const getNodeBounds = useCallback((node, positionOverride = null) => {
+        const width = Number(node.width || node.style?.width || DEFAULT_NODE_WIDTH);
+        const height = Number(node.height || node.style?.height || DEFAULT_NODE_HEIGHT);
+        const position = positionOverride || node.position;
+        return {
+            x: position.x,
+            y: position.y,
+            width,
+            height,
+            centerX: position.x + width / 2,
+            centerY: position.y + height / 2,
+            right: position.x + width,
+            bottom: position.y + height
+        };
+    }, []);
+
+    const findSnappedPosition = useCallback((nodeId, proposedPosition, axisLock = null) => {
+        const currentNode = allNodes.find(n => n.id === nodeId);
+        if (!currentNode) return proposedPosition;
+
+        const dragBounds = getNodeBounds(currentNode, proposedPosition);
+        let bestX = { delta: 0, distance: Infinity };
+        let bestY = { delta: 0, distance: Infinity };
+
+        for (const other of nodes) {
+            if (other.id === nodeId) continue;
+            const otherBounds = getNodeBounds(other);
+
+            const xTargets = [
+                otherBounds.x,
+                otherBounds.centerX,
+                otherBounds.right
+            ];
+
+            const dragX = [
+                dragBounds.x,
+                dragBounds.centerX,
+                dragBounds.right
+            ];
+
+            xTargets.forEach(target => {
+                dragX.forEach(source => {
+                    const delta = target - source;
+                    const distance = Math.abs(delta);
+                    if (distance <= SNAP_THRESHOLD && distance < bestX.distance) {
+                        bestX = { delta, distance };
+                    }
+                });
+            });
+
+            const yTargets = [
+                otherBounds.y,
+                otherBounds.centerY,
+                otherBounds.bottom
+            ];
+
+            const dragY = [
+                dragBounds.y,
+                dragBounds.centerY,
+                dragBounds.bottom
+            ];
+
+            yTargets.forEach(target => {
+                dragY.forEach(source => {
+                    const delta = target - source;
+                    const distance = Math.abs(delta);
+                    if (distance <= SNAP_THRESHOLD && distance < bestY.distance) {
+                        bestY = { delta, distance };
+                    }
+                });
+            });
+        }
+
+        const snapped = { ...proposedPosition };
+        if (axisLock !== 'y') {
+            snapped.x += bestX.distance !== Infinity ? bestX.delta : 0;
+        }
+        if (axisLock !== 'x') {
+            snapped.y += bestY.distance !== Infinity ? bestY.delta : 0;
+        }
+        return snapped;
+    }, [allNodes, getNodeBounds, nodes]);
+
     const handleNodesChange = useCallback(
-        (changes) => onNodesChange(applyNodeChanges(changes, allNodes)),
-        [allNodes, onNodesChange]
+        (changes) => {
+            const adjusted = changes.map(change => {
+                if (change.type !== 'position' || !change.dragging) return change;
+
+                const keyState = keyStateRef.current;
+                const dragState = dragStateRef.current;
+                let nextPos = { ...change.position };
+
+                if (dragState.nodeId === change.id && dragState.origin) {
+                    if (keyState.shift) {
+                        if (!dragState.lockedAxis) {
+                            const dx = Math.abs(nextPos.x - dragState.origin.x);
+                            const dy = Math.abs(nextPos.y - dragState.origin.y);
+                            if (dx > 2 || dy > 2) {
+                                dragState.lockedAxis = dx >= dy ? 'x' : 'y';
+                            }
+                        }
+                        if (dragState.lockedAxis === 'x') {
+                            nextPos.y = dragState.origin.y;
+                        } else if (dragState.lockedAxis === 'y') {
+                            nextPos.x = dragState.origin.x;
+                        }
+                    } else {
+                        dragState.lockedAxis = null;
+                    }
+                }
+
+                if (!(keyState.ctrl || keyState.meta)) {
+                    nextPos = findSnappedPosition(change.id, nextPos, dragState.lockedAxis);
+                }
+
+                return { ...change, position: nextPos };
+            });
+
+            onNodesChange(applyNodeChanges(adjusted, allNodes));
+        },
+        [allNodes, findSnappedPosition, onNodesChange]
     );
 
     const onNodeDragStop = useCallback(
         (event, node) => {
             useStore.getState().syncNodePosition(node.id, node.position);
+            dragStateRef.current = { nodeId: null, origin: null, lockedAxis: null };
         },
         []
     );
+
+    const onNodeDragStart = useCallback((event, node) => {
+        dragStateRef.current = { nodeId: node.id, origin: { ...node.position }, lockedAxis: null };
+    }, []);
 
     const handleEdgesChange = useCallback(
         (changes) => onEdgesChange(applyEdgeChanges(changes, allEdges)),
@@ -101,6 +231,42 @@ const Canvas = () => {
     const onMoveEnd = useCallback((event, viewport) => {
         updateViewport(projectId, viewport);
     }, [projectId, updateViewport]);
+
+    useEffect(() => {
+        const handleKeyDown = (event) => {
+            if (event.key === 'Shift') {
+                keyStateRef.current.shift = true;
+                setIsShiftPressed(true);
+            }
+            if (event.key === 'Control') keyStateRef.current.ctrl = true;
+            if (event.key === 'Meta') keyStateRef.current.meta = true;
+        };
+
+        const handleKeyUp = (event) => {
+            if (event.key === 'Shift') {
+                keyStateRef.current.shift = false;
+                setIsShiftPressed(false);
+            }
+            if (event.key === 'Control') keyStateRef.current.ctrl = false;
+            if (event.key === 'Meta') keyStateRef.current.meta = false;
+        };
+
+        const handleBlur = () => {
+            keyStateRef.current = { shift: false, ctrl: false, meta: false };
+            dragStateRef.current.lockedAxis = null;
+            setIsShiftPressed(false);
+        };
+
+        window.addEventListener('keydown', handleKeyDown);
+        window.addEventListener('keyup', handleKeyUp);
+        window.addEventListener('blur', handleBlur);
+
+        return () => {
+            window.removeEventListener('keydown', handleKeyDown);
+            window.removeEventListener('keyup', handleKeyUp);
+            window.removeEventListener('blur', handleBlur);
+        };
+    }, []);
 
     const handleAddNode = (type) => {
         if (!currentChapterId) return;
@@ -154,7 +320,12 @@ const Canvas = () => {
                     <h2 className="text-2xl font-black text-gray-800 mb-3 tracking-tight">Belum ada Chapter</h2>
                     <p className="text-gray-500 font-medium mb-8 leading-relaxed">Story Canvas memerlukan chapter agar Anda bisa mulai menulis. Silakan buat chapter pertama Anda.</p>
                     <button
-                        onClick={() => setActiveTab('chapters')}
+                        onClick={() => {
+                            setActiveTab('chapters');
+                            if (projectId) {
+                                navigate(`/project/${projectId}/chapters`);
+                            }
+                        }}
                         className="w-full py-4 bg-blue-600 hover:bg-blue-700 text-white rounded-2xl font-bold transition-all shadow-lg shadow-blue-200"
                     >
                         Buka Manajemen Chapter
@@ -171,10 +342,14 @@ const Canvas = () => {
                 edges={edges}
                 onNodesChange={handleNodesChange}
                 onEdgesChange={handleEdgesChange}
+                onNodeDragStart={onNodeDragStart}
                 onNodeDragStop={onNodeDragStop}
                 onNodesDelete={(deletedNodes) => deletedNodes.forEach(n => removeNode(n.id))}
                 onEdgesDelete={(deletedEdges) => deletedEdges.forEach(e => removeEdge(e.id))}
                 onConnect={handleConnect}
+                zoomOnScroll={!isShiftPressed}
+                panOnScroll={isShiftPressed}
+                panOnScrollMode="vertical"
                 nodeTypes={nodeTypes}
                 deleteKeyCode={['Delete', 'Backspace']}
                 onMoveEnd={onMoveEnd}

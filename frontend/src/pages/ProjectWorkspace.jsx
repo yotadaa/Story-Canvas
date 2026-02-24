@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ReactFlowProvider } from 'reactflow';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import Canvas from '../components/Canvas';
 import Sidebar from '../components/Sidebar';
@@ -11,10 +11,12 @@ import AISuggestionModal from '../components/modals/AISuggestionModal';
 import BubbleSettingsModal from '../components/modals/BubbleSettingsModal';
 import SettingsPanel from '../components/panels/SettingsPanel';
 import useStore from '../store/useStore';
+import { PROJECT_TAB_IDS } from '../utils/projectTabs';
 import { ChevronLeft, Download, Share2, UserIcon, LogOut } from 'lucide-react';
 
 const ProjectWorkspace = () => {
-    const { projectId } = useParams();
+    const { projectId, tab } = useParams();
+    const navigate = useNavigate();
     const { fetchProjectData, activeTab, setActiveTab, logout } = useStore();
     const [showProfileMenu, setShowProfileMenu] = useState(false);
     const [isHeaderHidden, setIsHeaderHidden] = useState(false);
@@ -24,6 +26,20 @@ const ProjectWorkspace = () => {
             fetchProjectData(projectId);
         }
     }, [projectId, fetchProjectData]);
+
+    React.useEffect(() => {
+        if (!projectId) return;
+
+        const nextTab = tab || 'canvas';
+        if (!PROJECT_TAB_IDS.includes(nextTab)) {
+            navigate(`/project/${projectId}/canvas`, { replace: true });
+            return;
+        }
+
+        if (activeTab !== nextTab) {
+            setActiveTab(nextTab);
+        }
+    }, [activeTab, navigate, projectId, setActiveTab, tab]);
 
     const pageTransition = {
         initial: { opacity: 0, scale: 0.98 },
@@ -53,10 +69,10 @@ const ProjectWorkspace = () => {
                                 <ChevronLeft size={20} />
                             </Link>
                             <div>
-                                <h1 className="text-lg font-bold text-gray-800 tracking-tight leading-none">
+                                <h1 className="text-lg font-bold text-theme-text tracking-tight leading-none">
                                     Project #{projectId}
                                 </h1>
-                                <span className="text-[10px] text-gray-400 font-medium tracking-wide">Auto-saved just now</span>
+                                <span className="text-[10px] text-theme-text-muted font-medium tracking-wide">Auto-saved just now</span>
                             </div>
                         </div>
 
@@ -64,7 +80,7 @@ const ProjectWorkspace = () => {
                             <motion.button
                                 whileHover={{ scale: 1.02 }}
                                 whileTap={{ scale: 0.98 }}
-                                className="text-theme-text-muted hover:text-theme-text bg-black/5 hover:bg-black/10 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors flex items-center gap-2"
+                                className="text-theme-text-muted hover:text-theme-text bg-white/10 hover:bg-white/20 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors flex items-center gap-2"
                             >
                                 <Share2 size={14} />
                                 Share
@@ -99,14 +115,14 @@ const ProjectWorkspace = () => {
                                                 initial={{ opacity: 0, y: 10, scale: 0.95 }}
                                                 animate={{ opacity: 1, y: 0, scale: 1 }}
                                                 exit={{ opacity: 0, y: 10, scale: 0.95 }}
-                                                className="absolute right-0 mt-2 w-48 bg-white rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.12)] border border-gray-100 py-2 z-20 overflow-hidden"
+                                                className="absolute right-0 mt-2 w-48 bg-theme-node rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.12)] border border-white/20 py-2 z-20 overflow-hidden theme-panel"
                                             >
-                                                <div className="px-4 py-2 border-b border-gray-50 mb-1">
-                                                    <p className="text-xs font-black text-gray-400 uppercase tracking-widest">Account</p>
+                                                <div className="px-4 py-2 border-b border-white/10 mb-1">
+                                                    <p className="text-xs font-black text-theme-text-muted uppercase tracking-widest">Account</p>
                                                 </div>
                                                 <button
                                                     onClick={logout}
-                                                    className="w-full text-left px-4 py-2.5 text-sm font-semibold text-rose-500 hover:bg-rose-50 flex items-center gap-3 transition-colors"
+                                                    className="w-full text-left px-4 py-2.5 text-sm font-semibold text-rose-400 hover:bg-white/10 flex items-center gap-3 transition-colors"
                                                 >
                                                     <LogOut size={16} />
                                                     Logout
@@ -119,13 +135,13 @@ const ProjectWorkspace = () => {
 
                             <div className="h-6 w-px bg-gray-200 mx-1" />
 
-                            <button
-                                onClick={() => setIsHeaderHidden(true)}
-                                className="text-gray-400 hover:text-gray-600 p-1.5 hover:bg-gray-100 rounded-lg transition-all"
-                                title="Hide Header"
-                            >
-                                <motion.div animate={{ rotate: 180 }}>
-                                    <ChevronLeft size={18} className="rotate-90" />
+                                <button
+                                    onClick={() => setIsHeaderHidden(true)}
+                                    className="text-theme-text-muted hover:text-theme-text p-1.5 hover:bg-white/10 rounded-lg transition-all"
+                                    title="Hide Header"
+                                >
+                                    <motion.div animate={{ rotate: 180 }}>
+                                        <ChevronLeft size={18} className="rotate-90" />
                                 </motion.div>
                             </button>
                         </div>
@@ -139,7 +155,7 @@ const ProjectWorkspace = () => {
                             >
                                 <Link
                                     to="/"
-                                    className="w-10 h-10 bg-white/70 backdrop-blur-md rounded-xl shadow-lg border border-white/50 flex items-center justify-center text-gray-500 hover:text-blue-600 transition-all hover:scale-105"
+                                    className="w-10 h-10 bg-theme-node backdrop-blur-md rounded-xl shadow-lg border border-white/20 flex items-center justify-center text-theme-text-muted hover:text-theme-accent transition-all hover:scale-105 theme-panel"
                                     title="Back to Projects"
                                 >
                                     <ChevronLeft size={20} />
@@ -154,9 +170,9 @@ const ProjectWorkspace = () => {
                             >
                                 <button
                                     onClick={() => setIsHeaderHidden(false)}
-                                    className="h-10 px-4 bg-white/70 backdrop-blur-md rounded-xl shadow-lg border border-white/50 text-[10px] font-bold text-gray-400 hover:text-blue-500 transition-all hover:scale-105 flex items-center gap-2"
+                                    className="h-10 px-4 bg-theme-node backdrop-blur-md rounded-xl shadow-lg border border-white/20 text-[10px] font-bold text-theme-text-muted hover:text-theme-accent transition-all hover:scale-105 flex items-center gap-2 theme-panel"
                                 >
-                                    <div className="w-1.5 h-1.5 bg-blue-400 rounded-full animate-pulse" />
+                                    <div className="w-1.5 h-1.5 bg-theme-accent rounded-full animate-pulse" />
                                     SHOW MENU
                                 </button>
                             </motion.div>
@@ -168,7 +184,7 @@ const ProjectWorkspace = () => {
                             >
                                 <button
                                     onClick={() => setShowProfileMenu(!showProfileMenu)}
-                                    className="w-10 h-10 bg-white/70 backdrop-blur-md rounded-xl shadow-lg border border-white/50 flex items-center justify-center text-gray-500 hover:text-gray-800 transition-all hover:scale-105 relative"
+                                    className="w-10 h-10 bg-theme-node backdrop-blur-md rounded-xl shadow-lg border border-white/20 flex items-center justify-center text-theme-text-muted hover:text-theme-text transition-all hover:scale-105 relative theme-panel"
                                 >
                                     <UserIcon size={20} />
                                 </button>
@@ -179,14 +195,14 @@ const ProjectWorkspace = () => {
                                             initial={{ opacity: 0, y: 10, scale: 0.95 }}
                                             animate={{ opacity: 1, y: 0, scale: 1 }}
                                             exit={{ opacity: 0, y: 10, scale: 0.95 }}
-                                            className="mt-2 w-48 bg-white rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.12)] border border-gray-100 py-2 overflow-hidden"
+                                            className="mt-2 w-48 bg-theme-node rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.12)] border border-white/20 py-2 overflow-hidden theme-panel"
                                         >
-                                            <div className="px-4 py-2 border-b border-gray-50 mb-1">
-                                                <p className="text-xs font-black text-gray-400 uppercase tracking-widest">Account</p>
+                                            <div className="px-4 py-2 border-b border-white/10 mb-1">
+                                                <p className="text-xs font-black text-theme-text-muted uppercase tracking-widest">Account</p>
                                             </div>
                                             <button
                                                 onClick={logout}
-                                                className="w-full text-left px-4 py-2.5 text-sm font-semibold text-rose-500 hover:bg-rose-50 flex items-center gap-3 transition-colors"
+                                                className="w-full text-left px-4 py-2.5 text-sm font-semibold text-rose-400 hover:bg-white/10 flex items-center gap-3 transition-colors"
                                             >
                                                 <LogOut size={16} />
                                                 Logout
@@ -201,7 +217,7 @@ const ProjectWorkspace = () => {
             </AnimatePresence>
 
             <div className="flex-1 w-full relative flex h-full overflow-hidden">
-                <Sidebar activeTab={activeTab} setActiveTab={setActiveTab} />
+                <Sidebar />
 
                 <main className={`flex-1 w-full relative h-[calc(100vh-${isHeaderHidden ? '0' : '53'}px)] transition-all duration-300`}>
                     {activeTab === 'canvas' && (

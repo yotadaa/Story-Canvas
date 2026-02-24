@@ -45,6 +45,16 @@ class User(Base):
             "text_secondary": "#6b7280",
             "glassmorphism": True,
             "blur_amount": 10,
+            "card_opacity": 0.6,
+            "sidebar_opacity": 0.6,
+            "grid_enabled": True,
+            "grid_opacity": 0.4,
+            "grid_size": 24,
+            "grid_color": "#cbd5e1",
+            "panel_radius": 20,
+            "node_radius": 20,
+            "border_alpha": 0.2,
+            "shadow_strength": 0.08,
         },
     )
     created_at = Column(DateTime(timezone=True), server_default=func.now())
@@ -61,6 +71,7 @@ class Project(Base):
     description = Column(Text, nullable=True)
     default_font_size = Column(Integer, default=14)
     default_font_family = Column(String, default="Inter")
+    cover_image = Column(Text, nullable=True)
     theme_config = Column(
         JSON, nullable=True
     )  # Kept for backwards compatibility visually but unused

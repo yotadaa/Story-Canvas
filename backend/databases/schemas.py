@@ -37,12 +37,28 @@ class ProjectCreate(BaseModel):
     description: Optional[str] = None
     default_font_size: Optional[int] = 14
     default_font_family: Optional[str] = "Inter"
+    cover_image: Optional[str] = None
     theme_config: Optional[Dict[str, Any]] = {
         "template": "light",
         "accent_color": "#2563eb",
         "card_color": "#ffffff",
+        "sidebar_color": "#ffffff",
+        "bg_gradient_start": "#FAFAFA",
+        "bg_gradient_end": "#F4F6F8",
+        "text_primary": "#1f2937",
+        "text_secondary": "#6b7280",
         "glassmorphism": True,
         "blur_amount": 10,
+        "card_opacity": 0.6,
+        "sidebar_opacity": 0.6,
+        "grid_enabled": True,
+        "grid_opacity": 0.4,
+        "grid_size": 24,
+        "grid_color": "#cbd5e1",
+        "panel_radius": 20,
+        "node_radius": 20,
+        "border_alpha": 0.2,
+        "shadow_strength": 0.08,
     }
     last_viewport: Optional[Dict[str, Any]] = None
 
@@ -52,6 +68,7 @@ class ProjectUpdate(BaseModel):
     description: Optional[str] = None
     default_font_size: Optional[int] = None
     default_font_family: Optional[str] = None
+    cover_image: Optional[str] = None
     theme_config: Optional[Dict[str, Any]] = None
     last_viewport: Optional[Dict[str, Any]] = None
 
@@ -62,6 +79,7 @@ class ProjectResponse(BaseModel):
     description: Optional[str] = None
     default_font_size: Optional[int] = 14
     default_font_family: Optional[str] = "Inter"
+    cover_image: Optional[str] = None
     theme_config: Optional[Dict[str, Any]] = None
     last_viewport: Optional[Dict[str, Any]] = None
     user_id: int

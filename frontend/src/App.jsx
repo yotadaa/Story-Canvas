@@ -26,6 +26,7 @@ function App() {
           <Route path="/register" element={<Register />} />
           <Route path="/" element={<PrivateRoute><Dashboard /></PrivateRoute>} />
           <Route path="/project/:projectId" element={<PrivateRoute><ProjectWorkspace /></PrivateRoute>} />
+          <Route path="/project/:projectId/:tab" element={<PrivateRoute><ProjectWorkspace /></PrivateRoute>} />
         </Routes>
       </Router>
       <AlertModal />

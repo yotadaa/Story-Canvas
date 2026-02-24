@@ -10,11 +10,14 @@ import {
     ChevronRight,
     Palette
 } from 'lucide-react';
+import { useNavigate, useParams } from 'react-router-dom';
 import useStore from '../store/useStore';
 
 const Sidebar = () => {
     const { activeTab, setActiveTab } = useStore();
     const [isExpanded, setIsExpanded] = useState(false);
+    const navigate = useNavigate();
+    const { projectId } = useParams();
 
     const navItems = [
         { id: 'canvas', label: 'Story Canvas', icon: LayoutDashboard },
@@ -41,7 +44,12 @@ const Sidebar = () => {
                     return (
                         <button
                             key={item.id}
-                            onClick={() => setActiveTab(item.id)}
+                            onClick={() => {
+                                setActiveTab(item.id);
+                                if (projectId) {
+                                    navigate(`/project/${projectId}/${item.id}`);
+                                }
+                            }}
                             className={`flex items-center gap-4 px-3 py-3 rounded-xl transition-all relative group
                                 ${isActive ? 'bg-theme-accent/10 text-theme-accent shadow-sm' : 'hover:bg-black/5 text-theme-text-muted hover:text-theme-text'}
                             `}

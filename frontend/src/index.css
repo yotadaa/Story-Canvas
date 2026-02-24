@@ -26,6 +26,18 @@ body,
   --accent-color: #2563eb;
   --card-bg-color: rgba(255, 255, 255, 0.6);
   --glass-blur: 10px;
+  --grid-enabled: 1;
+  --grid-opacity: 0.4;
+  --grid-size: 24px;
+  --grid-color: #cbd5e1;
+  --panel-radius: 20px;
+  --node-radius: 20px;
+  --border-alpha: 0.2;
+  --shadow-strength: 0.08;
+  --surface-border: rgba(15, 23, 42, 0.16);
+  --surface-border-strong: rgba(15, 23, 42, 0.22);
+  --surface-input: rgba(255, 255, 255, 0.9);
+  --surface-elevated: rgba(255, 255, 255, 0.8);
 
   /* Use Inter font as recommended in UI.md for long reading */
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
@@ -37,6 +49,54 @@ body,
   /* Apply theme variables to root */
   background: linear-gradient(135deg, var(--bg-color-1) 0%, var(--bg-color-2) 100%);
   color: var(--text-primary);
+}
+
+.theme-panel {
+  border-radius: var(--panel-radius) !important;
+  border-color: var(--surface-border);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, var(--shadow-strength)), 0 0 0 0.5px var(--surface-border-strong);
+  background-color: var(--card-bg-color) !important;
+  color: var(--text-primary);
+}
+
+.theme-node {
+  border-radius: var(--node-radius) !important;
+  border-color: var(--surface-border);
+  box-shadow: 0 0 0 0.5px var(--surface-border-strong);
+  background-color: var(--card-bg-color);
+}
+
+.theme-panel input,
+.theme-panel textarea,
+.theme-panel select {
+  background-color: var(--surface-input) !important;
+  border: 1px solid var(--surface-border-strong) !important;
+  color: var(--text-primary) !important;
+}
+
+.theme-panel.border,
+.theme-panel[class*="border-"],
+.theme-node.border,
+.theme-node[class*="border-"] {
+  border-color: var(--surface-border-strong) !important;
+}
+
+.theme-panel input::placeholder,
+.theme-panel textarea::placeholder {
+  color: var(--text-secondary) !important;
+}
+
+.theme-panel input:focus,
+.theme-panel textarea:focus,
+.theme-panel select:focus {
+  outline: none;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-color) 35%, transparent) !important;
+}
+
+.theme-grid-layer {
+  opacity: calc(var(--grid-opacity) * var(--grid-enabled));
+  background-image: radial-gradient(var(--grid-color) 1px, transparent 1px);
+  background-size: var(--grid-size) var(--grid-size);
 }
 
 /* Hide scrollbar for a cleaner canvas and dashboard look */
@@ -56,4 +116,14 @@ body,
 
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(0, 0, 0, 0.2);
+}
+
+.custom-mention-textarea::placeholder {
+  color: var(--text-secondary);
+  opacity: 0.7;
+}
+
+.mention-highlight {
+  font-weight: 600;
+  border-bottom: 1px solid currentColor;
 }

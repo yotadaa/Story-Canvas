@@ -24,6 +24,8 @@ import { ChevronRight, ChevronLeft, Plus } from 'lucide-react';
 const getRandomOffset = () => Math.floor(Math.random() * 20);
 const DEFAULT_NODE_WIDTH = 280;
 const DEFAULT_NODE_HEIGHT = 200;
+const MIN_NODE_WIDTH = 200;
+const MIN_NODE_HEIGHT = 150;
 const SNAP_THRESHOLD = 8;
 
 // Map our custom node types
@@ -73,9 +75,9 @@ const Canvas = () => {
         }),
         [allEdges, allNodes, currentChapterId]);
 
-    const getNodeBounds = useCallback((node, positionOverride = null) => {
-        const width = Number(node.width || node.style?.width || DEFAULT_NODE_WIDTH);
-        const height = Number(node.height || node.style?.height || DEFAULT_NODE_HEIGHT);
+    const getNodeBounds = useCallback((node, positionOverride = null, dimensionsOverride = null) => {
+        const width = Number(dimensionsOverride?.width || node.width || node.style?.width || DEFAULT_NODE_WIDTH);
+        const height = Number(dimensionsOverride?.height || node.height || node.style?.height || DEFAULT_NODE_HEIGHT);
         const position = positionOverride || node.position;
         return {
             x: position.x,
@@ -156,6 +158,87 @@ const Canvas = () => {
         return snapped;
     }, [allNodes, getNodeBounds, nodes]);
 
+    const findResizeSnap = useCallback((nodeId, proposedPosition, proposedDimensions) => {
+        const currentNode = allNodes.find(n => n.id === nodeId);
+        if (!currentNode) return { position: proposedPosition, dimensions: proposedDimensions };
+
+        const nextPosition = { ...proposedPosition };
+        const nextDimensions = {
+            width: Math.max(MIN_NODE_WIDTH, proposedDimensions.width),
+            height: Math.max(MIN_NODE_HEIGHT, proposedDimensions.height)
+        };
+
+        const resizeBounds = getNodeBounds(currentNode, nextPosition, nextDimensions);
+        let bestX = { delta: 0, distance: Infinity, type: null };
+        let bestY = { delta: 0, distance: Infinity, type: null };
+
+        for (const other of nodes) {
+            if (other.id === nodeId) continue;
+            const otherBounds = getNodeBounds(other);
+
+            const xTargets = [
+                { value: otherBounds.x, type: 'left' },
+                { value: otherBounds.centerX, type: 'center' },
+                { value: otherBounds.right, type: 'right' }
+            ];
+            const yTargets = [
+                { value: otherBounds.y, type: 'top' },
+                { value: otherBounds.centerY, type: 'center' },
+                { value: otherBounds.bottom, type: 'bottom' }
+            ];
+
+            xTargets.forEach(target => {
+                const source = target.type === 'left'
+                    ? resizeBounds.x
+                    : target.type === 'center'
+                        ? resizeBounds.centerX
+                        : resizeBounds.right;
+                const delta = target.value - source;
+                const distance = Math.abs(delta);
+                if (distance <= SNAP_THRESHOLD && distance < bestX.distance) {
+                    bestX = { delta, distance, type: target.type };
+                }
+            });
+
+            yTargets.forEach(target => {
+                const source = target.type === 'top'
+                    ? resizeBounds.y
+                    : target.type === 'center'
+                        ? resizeBounds.centerY
+                        : resizeBounds.bottom;
+                const delta = target.value - source;
+                const distance = Math.abs(delta);
+                if (distance <= SNAP_THRESHOLD && distance < bestY.distance) {
+                    bestY = { delta, distance, type: target.type };
+                }
+            });
+        }
+
+        if (bestX.distance !== Infinity) {
+            if (bestX.type === 'left') {
+                nextPosition.x += bestX.delta;
+                nextDimensions.width = Math.max(MIN_NODE_WIDTH, nextDimensions.width - bestX.delta);
+            } else if (bestX.type === 'right') {
+                nextDimensions.width = Math.max(MIN_NODE_WIDTH, nextDimensions.width + bestX.delta);
+            } else {
+                nextPosition.x += bestX.delta;
+            }
+        }
+
+        if (bestY.distance !== Infinity) {
+            if (bestY.type === 'top') {
+                nextPosition.y += bestY.delta;
+                nextDimensions.height = Math.max(MIN_NODE_HEIGHT, nextDimensions.height - bestY.delta);
+            } else if (bestY.type === 'bottom') {
+                nextDimensions.height = Math.max(MIN_NODE_HEIGHT, nextDimensions.height + bestY.delta);
+            } else {
+                nextPosition.y += bestY.delta;
+            }
+        }
+
+        return { position: nextPosition, dimensions: nextDimensions };
+    }, [allNodes, getNodeBounds, nodes]);
+
     const handleNodesChange = useCallback(
         (changes) => {
             const adjusted = changes.map(change => {
@@ -191,9 +274,33 @@ const Canvas = () => {
                 return { ...change, position: nextPos };
             });
 
-            onNodesChange(applyNodeChanges(adjusted, allNodes));
+            const adjustedWithResize = adjusted.map(change => {
+                if (change.type !== 'dimensions' || !change.resizing) return change;
+
+                const keyState = keyStateRef.current;
+                if (keyState.ctrl || keyState.meta) return change;
+
+                const currentNode = allNodes.find(n => n.id === change.id);
+                if (!currentNode) return change;
+
+                const basePosition = change.position || currentNode.position;
+                const baseDimensions = {
+                    width: change.dimensions?.width ?? currentNode.width ?? DEFAULT_NODE_WIDTH,
+                    height: change.dimensions?.height ?? currentNode.height ?? DEFAULT_NODE_HEIGHT
+                };
+
+                const snapped = findResizeSnap(change.id, basePosition, baseDimensions);
+
+                return {
+                    ...change,
+                    position: snapped.position,
+                    dimensions: snapped.dimensions
+                };
+            });
+
+            onNodesChange(applyNodeChanges(adjustedWithResize, allNodes));
         },
-        [allNodes, findSnappedPosition, onNodesChange]
+        [allNodes, findResizeSnap, findSnappedPosition, onNodesChange]
     );
 
     const onNodeDragStop = useCallback(

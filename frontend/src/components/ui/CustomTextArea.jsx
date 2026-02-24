@@ -84,6 +84,18 @@ const CustomTextArea = ({
                 name: c.name,
                 color: c.color || TYPE_FALLBACK_COLOR.Character
             });
+            if (Array.isArray(c.aliases)) {
+                c.aliases
+                    .filter((alias) => typeof alias === 'string' && alias.trim())
+                    .forEach((alias, index) => {
+                        items.push({
+                            id: `char_alias_${c.id}_${index}`,
+                            type: 'Character',
+                            name: alias.trim(),
+                            color: c.color || TYPE_FALLBACK_COLOR.Character
+                        });
+                    });
+            }
         });
         locations.forEach((l) => {
             if (!l.name) return;
@@ -94,7 +106,14 @@ const CustomTextArea = ({
                 color: l.color || TYPE_FALLBACK_COLOR.Place
             });
         });
-        return items;
+        const dedupedByName = new Map();
+        items.forEach((item) => {
+            const key = item.name.toLowerCase();
+            if (!dedupedByName.has(key)) {
+                dedupedByName.set(key, item);
+            }
+        });
+        return Array.from(dedupedByName.values());
     }, [characters, locations]);
 
     const mentionMatches = useMemo(() => {

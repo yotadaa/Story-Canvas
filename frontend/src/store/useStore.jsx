@@ -5,6 +5,7 @@ import { mentionColorPalette } from '../utils/themeTemplates';
 const normalizeCharacterFromApi = (character) => {
     const metadata = character?.personality_json || {};
     const rawRelations = Array.isArray(metadata.relations) ? metadata.relations : [];
+    const rawAliases = Array.isArray(metadata.aliases) ? metadata.aliases : [];
 
     return {
         ...character,
@@ -13,6 +14,10 @@ const normalizeCharacterFromApi = (character) => {
         dob: metadata.dob || '',
         goals: metadata.goals || '',
         personality: character?.speaking_style || metadata.personality || '',
+        aliases: rawAliases
+            .filter((alias) => typeof alias === 'string')
+            .map((alias) => alias.trim())
+            .filter(Boolean),
         relations: rawRelations
             .filter((relation) => relation && relation.character_id !== undefined)
             .map((relation) => ({
@@ -32,6 +37,15 @@ const buildCharacterPayload = (charData, includeProjectId = false, projectId = n
             }))
         : [];
 
+    const aliases = Array.isArray(charData?.aliases)
+        ? Array.from(new Set(
+            charData.aliases
+                .filter((alias) => typeof alias === 'string')
+                .map((alias) => alias.trim())
+                .filter(Boolean)
+        ))
+        : [];
+
     const payload = {
         name: charData?.name || '',
         description: charData?.description || '',
@@ -43,6 +57,7 @@ const buildCharacterPayload = (charData, includeProjectId = false, projectId = n
             photo: charData?.photo || '',
             dob: charData?.dob || '',
             goals: charData?.goals || '',
+            aliases,
             relations
         }
     };

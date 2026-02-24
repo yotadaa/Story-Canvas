@@ -26,6 +26,7 @@ const createEmptyCharacterForm = () => ({
     dob: '',
     personality: '',
     goals: '',
+    aliases: [],
     color: '',
     relations: []
 });
@@ -38,6 +39,7 @@ const mapCharacterToForm = (character) => ({
     dob: character?.dob || '',
     personality: character?.personality || '',
     goals: character?.goals || '',
+    aliases: Array.isArray(character?.aliases) ? character.aliases : [],
     color: character?.color || '',
     relations: Array.isArray(character?.relations)
         ? character.relations.map((relation) => ({
@@ -321,6 +323,23 @@ const CharactersPanel = () => {
                                 </div>
                             </div>
 
+                            <div>
+                                <label className="block text-xs font-semibold text-gray-600 mb-1.5 uppercase tracking-wide">Aliases (Optional)</label>
+                                <CustomInput
+                                    value={formData.aliases.join(', ')}
+                                    onChange={(event) => {
+                                        const aliases = event.target.value
+                                            .split(',')
+                                            .map((alias) => alias.trim())
+                                            .filter(Boolean);
+                                        setFormData({ ...formData, aliases });
+                                    }}
+                                    placeholder="Alon, Count Alon, The Third Son"
+                                    className="w-full bg-white/60 border border-gray-200 rounded-xl px-4 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-400 transition-all"
+                                />
+                                <p className="text-xs text-gray-400 mt-1">Pisahkan alias dengan koma.</p>
+                            </div>
+
                             <div className="pt-4 border-t border-gray-100">
                                 <div className="flex items-center justify-between mb-3">
                                     <label className="text-xs font-semibold text-gray-600 uppercase tracking-wide flex items-center gap-2">
@@ -433,6 +452,14 @@ const CharactersPanel = () => {
                             <div className="p-3 rounded-xl bg-white/10 border border-white/20">
                                 <p className="text-xs uppercase tracking-wider text-theme-text-muted mb-1">Goals</p>
                                 <p className="text-sm text-theme-text">{detailChar.goals || '-'}</p>
+                            </div>
+                            <div className="p-3 rounded-xl bg-white/10 border border-white/20">
+                                <p className="text-xs uppercase tracking-wider text-theme-text-muted mb-1">Aliases</p>
+                                <p className="text-sm text-theme-text">
+                                    {Array.isArray(detailChar.aliases) && detailChar.aliases.length > 0
+                                        ? detailChar.aliases.join(', ')
+                                        : '-'}
+                                </p>
                             </div>
                             <div className="p-3 rounded-xl bg-white/10 border border-white/20">
                                 <p className="text-xs uppercase tracking-wider text-theme-text-muted mb-2">Relations</p>

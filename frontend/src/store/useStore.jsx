@@ -88,6 +88,7 @@ const useStore = create((set, get) => ({
     activeTab: 'canvas',
     project: null,
     userProfile: null,
+    previewThemeConfig: null,
     viewport: { x: 0, y: 0, zoom: 1 },
     bubbleSettingsOpen: false,
     activeBubbleId: null,
@@ -106,6 +107,8 @@ const useStore = create((set, get) => ({
     closePrompt: () => set({ promptConfig: { isOpen: false, title: '', message: '', defaultValue: '', onConfirm: null } }),
 
     setActiveTab: (tab) => set({ activeTab: tab }),
+    setPreviewThemeConfig: (config) => set({ previewThemeConfig: config }),
+    clearPreviewThemeConfig: () => set({ previewThemeConfig: null }),
     fetchUserProfile: async () => {
         try {
             const res = await api.get('/auth/me');

@@ -61,7 +61,15 @@ const applyTheme = (config) => {
         return luminance < 0.5;
     })();
 
-    root.style.setProperty('--surface-border', isDarkBg ? 'rgba(148, 163, 184, 0.25)' : 'rgba(15, 23, 42, 0.08)');
+    const borderAlpha = Number(finalConfig.border_alpha ?? defaultThemeConfig.border_alpha);
+    const clampedBorderAlpha = Number.isFinite(borderAlpha)
+        ? Math.min(Math.max(borderAlpha, 0.03), 0.5)
+        : defaultThemeConfig.border_alpha;
+    const strongBorderAlpha = Math.min(clampedBorderAlpha + 0.08, 0.6);
+    const [borderR, borderG, borderB] = isDarkBg ? [148, 163, 184] : [15, 23, 42];
+
+    root.style.setProperty('--surface-border', `rgba(${borderR}, ${borderG}, ${borderB}, ${clampedBorderAlpha})`);
+    root.style.setProperty('--surface-border-strong', `rgba(${borderR}, ${borderG}, ${borderB}, ${strongBorderAlpha})`);
     root.style.setProperty('--surface-input', isDarkBg ? 'rgba(15, 23, 42, 0.65)' : 'rgba(255, 255, 255, 0.9)');
     root.style.setProperty('--surface-elevated', isDarkBg ? 'rgba(15, 23, 42, 0.85)' : 'rgba(255, 255, 255, 0.8)');
 
@@ -76,12 +84,12 @@ const applyTheme = (config) => {
 };
 
 const ThemeProvider = ({ children }) => {
-    const { project, userProfile } = useStore();
+    const { project, userProfile, previewThemeConfig } = useStore();
 
     useEffect(() => {
-        const themeConfig = userProfile?.theme_config || project?.theme_config;
+        const themeConfig = previewThemeConfig || userProfile?.theme_config || project?.theme_config;
         applyTheme(themeConfig);
-    }, [project?.theme_config, userProfile?.theme_config]);
+    }, [previewThemeConfig, project?.theme_config, userProfile?.theme_config]);
 
     return <>{children}</>;
 };

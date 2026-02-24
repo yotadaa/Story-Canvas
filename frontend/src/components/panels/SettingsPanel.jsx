@@ -11,7 +11,15 @@ import CustomFileInput from '../ui/CustomFileInput';
 import { defaultThemeConfig, templateConfigs } from '../../utils/themeTemplates';
 
 const SettingsPanel = ({ mode = 'project', hideBorder = false }) => {
-    const { project, userProfile, updateProjectSettings, updateUserSettings, currentProjectId } = useStore();
+    const {
+        project,
+        userProfile,
+        updateProjectSettings,
+        updateUserSettings,
+        currentProjectId,
+        setPreviewThemeConfig,
+        clearPreviewThemeConfig
+    } = useStore();
 
     // Project Settings
     const [title, setTitle] = useState(project?.title || '');
@@ -80,6 +88,60 @@ const SettingsPanel = ({ mode = 'project', hideBorder = false }) => {
         }
     }, [userProfile, mode]);
 
+    useEffect(() => {
+        if (mode !== 'global') return;
+
+        setPreviewThemeConfig({
+            template,
+            accent_color: accentColor,
+            card_color: cardColor,
+            sidebar_color: sidebarColor,
+            bg_gradient_start: bgGradientStart,
+            bg_gradient_end: bgGradientEnd,
+            text_primary: textPrimary,
+            text_secondary: textSecondary,
+            glassmorphism,
+            blur_amount: blurAmount,
+            card_opacity: cardOpacity,
+            sidebar_opacity: sidebarOpacity,
+            grid_enabled: gridEnabled,
+            grid_opacity: gridOpacity,
+            grid_size: gridSize,
+            grid_color: gridColor,
+            panel_radius: panelRadius,
+            node_radius: nodeRadius,
+            border_alpha: borderAlpha,
+            shadow_strength: shadowStrength
+        });
+    }, [
+        mode,
+        template,
+        accentColor,
+        cardColor,
+        sidebarColor,
+        bgGradientStart,
+        bgGradientEnd,
+        textPrimary,
+        textSecondary,
+        glassmorphism,
+        blurAmount,
+        cardOpacity,
+        sidebarOpacity,
+        gridEnabled,
+        gridOpacity,
+        gridSize,
+        gridColor,
+        panelRadius,
+        nodeRadius,
+        borderAlpha,
+        shadowStrength,
+        setPreviewThemeConfig
+    ]);
+
+    useEffect(() => () => {
+        clearPreviewThemeConfig();
+    }, [clearPreviewThemeConfig]);
+
     const fontOptions = [
         { value: 'Inter', label: 'Inter' },
         { value: 'Roboto', label: 'Roboto' },
@@ -132,6 +194,7 @@ const SettingsPanel = ({ mode = 'project', hideBorder = false }) => {
                 border_alpha: borderAlpha,
                 shadow_strength: shadowStrength
             });
+            clearPreviewThemeConfig();
         } else {
             await updateProjectSettings(currentProjectId, {
                 title,
@@ -196,13 +259,45 @@ const SettingsPanel = ({ mode = 'project', hideBorder = false }) => {
                 )}
             </div>
 
-            <div className={`space-y-8 bg-white/60 backdrop-blur-xl p-8 rounded-4xl ${hideBorder ? 'border border-transparent' : 'border border-white/50'} shadow-sm flex-1 overflow-y-auto custom-scrollbar theme-panel`}>
+            <div className={`space-y-8 bg-white/60 backdrop-blur-xl p-8 rounded-4xl ${hideBorder ? 'border-0' : 'border border-white/50'} shadow-sm flex-1 overflow-y-auto custom-scrollbar theme-panel`}>
                 {mode === 'global' ? (
                     <>
                         <div className="space-y-6">
                             <div className="flex items-center gap-3 mb-2">
                                 <Palette size={18} className="text-purple-500" />
                                 <h3 className="text-lg font-bold text-gray-700">Theme Configuration</h3>
+                            </div>
+
+                            <div className="rounded-2xl border border-white/50 bg-white/55 p-4 shadow-sm">
+                                <div className="flex items-center justify-between mb-3">
+                                    <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400">Live Preview</p>
+                                    <span className="text-[10px] text-gray-400">Perubahan langsung diterapkan ke UI.</span>
+                                </div>
+                                <div
+                                    className="rounded-2xl p-4 border border-white/60"
+                                    style={{
+                                        background: `linear-gradient(135deg, ${bgGradientStart} 0%, ${bgGradientEnd} 100%)`
+                                    }}
+                                >
+                                    <div className="rounded-xl px-3 py-2 border border-white/40 mb-3" style={{ backgroundColor: sidebarColor }}>
+                                        <p className="text-xs font-semibold" style={{ color: textSecondary }}>Sidebar / Toolbar</p>
+                                    </div>
+                                    <div
+                                        className="rounded-xl p-3 border"
+                                        style={{
+                                            backgroundColor: cardColor,
+                                            borderColor: `rgba(15, 23, 42, ${borderAlpha})`
+                                        }}
+                                    >
+                                        <p className="text-sm font-semibold mb-1" style={{ color: textPrimary }}>Sample Bubble</p>
+                                        <p className="text-xs leading-relaxed" style={{ color: textSecondary }}>
+                                            Accent dipakai untuk state aktif, outline, dan tombol utama.
+                                        </p>
+                                        <div className="mt-3 inline-flex items-center px-3 py-1.5 rounded-lg text-white text-xs font-semibold" style={{ backgroundColor: accentColor }}>
+                                            Accent Action
+                                        </div>
+                                    </div>
+                                </div>
                             </div>
 
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">

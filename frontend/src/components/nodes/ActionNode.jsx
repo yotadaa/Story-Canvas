@@ -63,7 +63,7 @@ const ActionNode = ({ id, data, selected }) => {
     return (
         <div
             style={{ width: '100%', minWidth: '200px', minHeight: '150px' }}
-            className={`bg-theme-node backdrop-blur-theme-glass transition-all rounded-2xl theme-node group relative flex flex-col border-2
+            className={`bg-theme-node backdrop-blur-theme-glass transition-all rounded-2xl theme-node group relative flex flex-col border
                 ${selected ? 'shadow-[0_8px_30px_rgb(0,0,0,0.12)] border-rose-400 z-50' : 'shadow-[0_4px_20px_rgb(0,0,0,0.06)] border-white/50'}
             `}
         >

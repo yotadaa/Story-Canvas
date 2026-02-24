@@ -22,8 +22,8 @@ import sys
 # Add the project directory so we can import our modules
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from .database import Base, SQLALCHEMY_DATABASE_URL
-from . import models
+from databases.database import Base, SQLALCHEMY_DATABASE_URL
+from databases import models
 
 target_metadata = Base.metadata
 

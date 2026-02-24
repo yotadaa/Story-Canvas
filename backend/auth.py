@@ -7,9 +7,9 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
-from .database import get_db
-from . import models
-from . import schemas
+from .databases.database import get_db
+from .databases import models
+from .databases import schemas
 
 SECRET_KEY = os.getenv("SECRET_KEY", "your-super-secret-key-change-it-later")
 ALGORITHM = "HS256"

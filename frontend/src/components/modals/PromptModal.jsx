@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Edit2 } from 'lucide-react';
 import useStore from '../../store/useStore';
+import CustomInput from '../ui/CustomInput';
 
 const PromptModal = () => {
     const { promptConfig, closePrompt } = useStore();
@@ -61,7 +62,7 @@ const PromptModal = () => {
                                     <p className="text-sm text-gray-500 mb-4 leading-relaxed">
                                         {promptConfig.message}
                                     </p>
-                                    <input
+                                    <CustomInput
                                         type="text"
                                         value={inputValue}
                                         onChange={(e) => setInputValue(e.target.value)}

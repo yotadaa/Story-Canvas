@@ -3,6 +3,9 @@ import { motion } from 'framer-motion';
 import { Settings, Save, Type, ArrowLeft, Palette, Sliders, Droplet, RotateCcw } from 'lucide-react';
 import useStore from '../../store/useStore';
 import CustomSelect from '../ui/CustomSelect';
+import CustomInput from '../ui/CustomInput';
+import CustomTextArea from '../ui/CustomTextArea';
+import CustomRange from '../ui/CustomRange';
 import { defaultThemeConfig, templateConfigs } from '../../utils/themeTemplates';
 
 const SettingsPanel = ({ mode = 'project' }) => {
@@ -258,8 +261,7 @@ const SettingsPanel = ({ mode = 'project' }) => {
                                             onChange={(e) => setAccentColor(e.target.value)}
                                             className="h-10 w-16 p-1 bg-white border border-gray-100 rounded-xl cursor-pointer shadow-sm"
                                         />
-                                        <input
-                                            type="text"
+                                        <CustomInput
                                             value={accentColor}
                                             onChange={(e) => setAccentColor(e.target.value)}
                                             className="flex-1 px-3 py-2 bg-white border border-gray-100 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-700"
@@ -272,13 +274,11 @@ const SettingsPanel = ({ mode = 'project' }) => {
                                         <label className="text-xs font-bold text-gray-400 uppercase tracking-widest pl-1 flex items-center gap-2">
                                             <Sliders size={14} /> Blur Amount ({blurAmount}px)
                                         </label>
-                                        <input
-                                            type="range"
+                                        <CustomRange
                                             min="0"
                                             max="30"
                                             value={blurAmount}
                                             onChange={(e) => setBlurAmount(parseInt(e.target.value))}
-                                            className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
                                         />
                                     </div>
                                 )}
@@ -291,7 +291,7 @@ const SettingsPanel = ({ mode = 'project' }) => {
                                         <label className="text-xs font-bold text-gray-400 uppercase tracking-widest pl-1">Background Start</label>
                                         <div className="flex gap-2">
                                             <input type="color" value={bgGradientStart} onChange={(e) => setBgGradientStart(e.target.value)} className="h-10 w-12 p-1 bg-white border border-gray-100 rounded-xl cursor-pointer" />
-                                            <input type="text" value={bgGradientStart} onChange={(e) => setBgGradientStart(e.target.value)} placeholder="#FAFAFA" className="flex-1 px-3 py-2 bg-white border border-gray-100 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 text-gray-700" />
+                                            <CustomInput value={bgGradientStart} onChange={(e) => setBgGradientStart(e.target.value)} placeholder="#FAFAFA" className="flex-1 px-3 py-2 bg-white border border-gray-100 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 text-gray-700" />
                                         </div>
                                     </div>
 
@@ -299,7 +299,7 @@ const SettingsPanel = ({ mode = 'project' }) => {
                                         <label className="text-xs font-bold text-gray-400 uppercase tracking-widest pl-1">Background End</label>
                                         <div className="flex gap-2">
                                             <input type="color" value={bgGradientEnd} onChange={(e) => setBgGradientEnd(e.target.value)} className="h-10 w-12 p-1 bg-white border border-gray-100 rounded-xl cursor-pointer" />
-                                            <input type="text" value={bgGradientEnd} onChange={(e) => setBgGradientEnd(e.target.value)} placeholder="#F4F6F8" className="flex-1 px-3 py-2 bg-white border border-gray-100 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 text-gray-700" />
+                                            <CustomInput value={bgGradientEnd} onChange={(e) => setBgGradientEnd(e.target.value)} placeholder="#F4F6F8" className="flex-1 px-3 py-2 bg-white border border-gray-100 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 text-gray-700" />
                                         </div>
                                     </div>
 
@@ -307,7 +307,7 @@ const SettingsPanel = ({ mode = 'project' }) => {
                                         <label className="text-xs font-bold text-gray-400 uppercase tracking-widest pl-1">Sidebar Background</label>
                                         <div className="flex gap-2">
                                             <input type="color" value={sidebarColor} onChange={(e) => setSidebarColor(e.target.value)} className="h-10 w-12 p-1 bg-white border border-gray-100 rounded-xl cursor-pointer" />
-                                            <input type="text" value={sidebarColor} onChange={(e) => setSidebarColor(e.target.value)} placeholder="RGBA/Hex" className="flex-1 px-3 py-2 bg-white border border-gray-100 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 text-gray-700" />
+                                            <CustomInput value={sidebarColor} onChange={(e) => setSidebarColor(e.target.value)} placeholder="RGBA/Hex" className="flex-1 px-3 py-2 bg-white border border-gray-100 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 text-gray-700" />
                                         </div>
                                     </div>
 
@@ -315,7 +315,7 @@ const SettingsPanel = ({ mode = 'project' }) => {
                                         <label className="text-xs font-bold text-gray-400 uppercase tracking-widest pl-1">Node Background</label>
                                         <div className="flex gap-2">
                                             <input type="color" value={cardColor} onChange={(e) => setCardColor(e.target.value)} className="h-10 w-12 p-1 bg-white border border-gray-100 rounded-xl cursor-pointer" />
-                                            <input type="text" value={cardColor} onChange={(e) => setCardColor(e.target.value)} placeholder="RGBA/Hex" className="flex-1 px-3 py-2 bg-white border border-gray-100 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 text-gray-700" />
+                                            <CustomInput value={cardColor} onChange={(e) => setCardColor(e.target.value)} placeholder="RGBA/Hex" className="flex-1 px-3 py-2 bg-white border border-gray-100 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 text-gray-700" />
                                         </div>
                                     </div>
 
@@ -323,7 +323,7 @@ const SettingsPanel = ({ mode = 'project' }) => {
                                         <label className="text-xs font-bold text-gray-400 uppercase tracking-widest pl-1">Text Primary</label>
                                         <div className="flex gap-2">
                                             <input type="color" value={textPrimary} onChange={(e) => setTextPrimary(e.target.value)} className="h-10 w-12 p-1 bg-white border border-gray-100 rounded-xl cursor-pointer" />
-                                            <input type="text" value={textPrimary} onChange={(e) => setTextPrimary(e.target.value)} placeholder="#1f2937" className="flex-1 px-3 py-2 bg-white border border-gray-100 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 text-gray-700" />
+                                            <CustomInput value={textPrimary} onChange={(e) => setTextPrimary(e.target.value)} placeholder="#1f2937" className="flex-1 px-3 py-2 bg-white border border-gray-100 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 text-gray-700" />
                                         </div>
                                     </div>
 
@@ -331,7 +331,7 @@ const SettingsPanel = ({ mode = 'project' }) => {
                                         <label className="text-xs font-bold text-gray-400 uppercase tracking-widest pl-1">Text Muted</label>
                                         <div className="flex gap-2">
                                             <input type="color" value={textSecondary} onChange={(e) => setTextSecondary(e.target.value)} className="h-10 w-12 p-1 bg-white border border-gray-100 rounded-xl cursor-pointer" />
-                                            <input type="text" value={textSecondary} onChange={(e) => setTextSecondary(e.target.value)} placeholder="#6b7280" className="flex-1 px-3 py-2 bg-white border border-gray-100 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 text-gray-700" />
+                                            <CustomInput value={textSecondary} onChange={(e) => setTextSecondary(e.target.value)} placeholder="#6b7280" className="flex-1 px-3 py-2 bg-white border border-gray-100 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 text-gray-700" />
                                         </div>
                                     </div>
                                 </div>
@@ -342,72 +342,60 @@ const SettingsPanel = ({ mode = 'project' }) => {
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                                     <div className="space-y-2">
                                         <label className="text-xs font-bold text-gray-400 uppercase tracking-widest pl-1">Card Opacity ({cardOpacity})</label>
-                                        <input
-                                            type="range"
+                                        <CustomRange
                                             min="0.2"
                                             max="1"
                                             step="0.05"
                                             value={cardOpacity}
                                             onChange={(e) => setCardOpacity(parseFloat(e.target.value))}
-                                            className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
                                         />
                                     </div>
                                     <div className="space-y-2">
                                         <label className="text-xs font-bold text-gray-400 uppercase tracking-widest pl-1">Sidebar Opacity ({sidebarOpacity})</label>
-                                        <input
-                                            type="range"
+                                        <CustomRange
                                             min="0.2"
                                             max="1"
                                             step="0.05"
                                             value={sidebarOpacity}
                                             onChange={(e) => setSidebarOpacity(parseFloat(e.target.value))}
-                                            className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
                                         />
                                     </div>
                                     <div className="space-y-2">
                                         <label className="text-xs font-bold text-gray-400 uppercase tracking-widest pl-1">Panel Radius ({panelRadius}px)</label>
-                                        <input
-                                            type="range"
+                                        <CustomRange
                                             min="8"
                                             max="32"
                                             value={panelRadius}
                                             onChange={(e) => setPanelRadius(parseInt(e.target.value))}
-                                            className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
                                         />
                                     </div>
                                     <div className="space-y-2">
                                         <label className="text-xs font-bold text-gray-400 uppercase tracking-widest pl-1">Node Radius ({nodeRadius}px)</label>
-                                        <input
-                                            type="range"
+                                        <CustomRange
                                             min="8"
                                             max="32"
                                             value={nodeRadius}
                                             onChange={(e) => setNodeRadius(parseInt(e.target.value))}
-                                            className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
                                         />
                                     </div>
                                     <div className="space-y-2">
                                         <label className="text-xs font-bold text-gray-400 uppercase tracking-widest pl-1">Border Alpha ({borderAlpha})</label>
-                                        <input
-                                            type="range"
+                                        <CustomRange
                                             min="0.05"
                                             max="0.4"
                                             step="0.01"
                                             value={borderAlpha}
                                             onChange={(e) => setBorderAlpha(parseFloat(e.target.value))}
-                                            className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
                                         />
                                     </div>
                                     <div className="space-y-2">
                                         <label className="text-xs font-bold text-gray-400 uppercase tracking-widest pl-1">Shadow Strength ({shadowStrength})</label>
-                                        <input
-                                            type="range"
+                                        <CustomRange
                                             min="0.02"
                                             max="0.2"
                                             step="0.01"
                                             value={shadowStrength}
                                             onChange={(e) => setShadowStrength(parseFloat(e.target.value))}
-                                            className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
                                         />
                                     </div>
                                 </div>
@@ -429,32 +417,28 @@ const SettingsPanel = ({ mode = 'project' }) => {
                                     </div>
                                     <div className="space-y-2">
                                         <label className="text-xs font-bold text-gray-400 uppercase tracking-widest pl-1">Grid Opacity ({gridOpacity})</label>
-                                        <input
-                                            type="range"
+                                        <CustomRange
                                             min="0"
                                             max="1"
                                             step="0.05"
                                             value={gridOpacity}
                                             onChange={(e) => setGridOpacity(parseFloat(e.target.value))}
-                                            className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
                                         />
                                     </div>
                                     <div className="space-y-2">
                                         <label className="text-xs font-bold text-gray-400 uppercase tracking-widest pl-1">Grid Size ({gridSize}px)</label>
-                                        <input
-                                            type="range"
+                                        <CustomRange
                                             min="12"
                                             max="48"
                                             value={gridSize}
                                             onChange={(e) => setGridSize(parseInt(e.target.value))}
-                                            className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
                                         />
                                     </div>
                                     <div className="space-y-2">
                                         <label className="text-xs font-bold text-gray-400 uppercase tracking-widest pl-1">Grid Color</label>
                                         <div className="flex gap-2">
                                             <input type="color" value={gridColor} onChange={(e) => setGridColor(e.target.value)} className="h-10 w-12 p-1 bg-white border border-gray-100 rounded-xl cursor-pointer" />
-                                            <input type="text" value={gridColor} onChange={(e) => setGridColor(e.target.value)} placeholder="#cbd5e1" className="flex-1 px-3 py-2 bg-white border border-gray-100 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 text-gray-700" />
+                                            <CustomInput value={gridColor} onChange={(e) => setGridColor(e.target.value)} placeholder="#cbd5e1" className="flex-1 px-3 py-2 bg-white border border-gray-100 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 text-gray-700" />
                                         </div>
                                     </div>
                                 </div>
@@ -472,7 +456,7 @@ const SettingsPanel = ({ mode = 'project' }) => {
                             <div className="space-y-4">
                                 <div className="space-y-2">
                                     <label className="text-xs font-bold text-gray-400 uppercase tracking-widest pl-1">Project Name</label>
-                                    <input
+                                    <CustomInput
                                         value={title}
                                         onChange={(e) => setTitle(e.target.value)}
                                         className="w-full px-4 py-3 bg-white border border-gray-100 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-800 font-medium"
@@ -481,11 +465,12 @@ const SettingsPanel = ({ mode = 'project' }) => {
                                 </div>
                                 <div className="space-y-2">
                                     <label className="text-xs font-bold text-gray-400 uppercase tracking-widest pl-1">Project Description</label>
-                                    <textarea
+                                    <CustomTextArea
                                         value={description}
                                         onChange={(e) => setDescription(e.target.value)}
                                         className="w-full px-4 py-3 bg-white border border-gray-100 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-800 min-h-[100px] resize-none"
                                         placeholder="What is this project about?"
+                                        rows={4}
                                     />
                                 </div>
                             </div>

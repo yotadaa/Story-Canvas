@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { KeyRound, Mail, User } from 'lucide-react';
+import CustomInput from '../ui/CustomInput';
 
 const Register = () => {
     const [name, setName] = useState('');
@@ -80,7 +81,7 @@ const Register = () => {
                         <label className="block text-xs font-semibold text-gray-600 mb-1.5 uppercase tracking-wide">Full Name</label>
                         <div className="relative">
                             <User size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-                            <input
+                            <CustomInput
                                 type="text"
                                 required
                                 value={name}
@@ -95,7 +96,7 @@ const Register = () => {
                         <label className="block text-xs font-semibold text-gray-600 mb-1.5 uppercase tracking-wide">Email</label>
                         <div className="relative">
                             <Mail size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-                            <input
+                            <CustomInput
                                 type="email"
                                 required
                                 value={email}
@@ -110,7 +111,7 @@ const Register = () => {
                         <label className="block text-xs font-semibold text-gray-600 mb-1.5 uppercase tracking-wide">Password</label>
                         <div className="relative">
                             <KeyRound size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-                            <input
+                            <CustomInput
                                 type="password"
                                 required
                                 value={password}

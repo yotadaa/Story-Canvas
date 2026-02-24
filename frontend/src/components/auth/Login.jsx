@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { useNavigate, Link } from 'react-router-dom';
 import { Mail, KeyRound } from 'lucide-react';
+import CustomInput from '../ui/CustomInput';
 
 const Login = () => {
     const [email, setEmail] = useState('');
@@ -64,7 +65,7 @@ const Login = () => {
                         Email
                         <div className="relative">
                             <Mail size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-                            <input
+                            <CustomInput
                                 type="email"
                                 value={email}
                                 onChange={(e) => setEmail(e.target.value)}
@@ -79,7 +80,7 @@ const Login = () => {
                         Password
                         <div className="relative">
                             <KeyRound size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-                            <input
+                            <CustomInput
                                 type="password"
                                 value={password}
                                 onChange={(e) => setPassword(e.target.value)}

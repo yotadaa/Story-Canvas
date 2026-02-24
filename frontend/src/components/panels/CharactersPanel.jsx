@@ -20,7 +20,8 @@ const CharactersPanel = () => {
         photo: '',
         dob: '',
         personality: '',
-        goals: ''
+        goals: '',
+        color: ''
     });
 
     const filteredCharacters = characters.filter(c =>
@@ -34,7 +35,7 @@ const CharactersPanel = () => {
             setFormData({ ...char });
         } else {
             setEditingChar(null);
-            setFormData({ name: '', description: '', role: '', photo: '', dob: '', personality: '', goals: '' });
+            setFormData({ name: '', description: '', role: '', photo: '', dob: '', personality: '', goals: '', color: '' });
         }
         setIsFormOpen(true);
     };
@@ -55,14 +56,14 @@ const CharactersPanel = () => {
         <div className="h-full flex flex-col pt-2 pb-8 px-8 max-w-6xl mx-auto">
             <div className="flex justify-between items-center mb-8">
                 <div>
-                    <h2 className="text-2xl font-bold text-gray-800 tracking-tight">Characters</h2>
-                    <p className="text-gray-500 text-sm mt-1">Manage the people in your story universe.</p>
+                    <h2 className="text-2xl font-bold text-theme-text tracking-tight">Characters</h2>
+                    <p className="text-theme-text-muted text-sm mt-1">Manage the people in your story universe.</p>
                 </div>
                 <motion.button
                     whileHover={{ scale: 1.02 }}
                     whileTap={{ scale: 0.98 }}
                     onClick={() => handleOpenForm()}
-                    className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-xl shadow-sm text-sm font-medium transition-colors flex items-center gap-2"
+                    className="bg-theme-accent hover:brightness-110 text-white px-4 py-2 rounded-xl shadow-sm text-sm font-medium transition-colors flex items-center gap-2"
                 >
                     <Plus size={16} />
                     Add Character
@@ -70,7 +71,7 @@ const CharactersPanel = () => {
             </div>
 
             <div className="mb-6 relative">
-                <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 z-10" />
+                <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-theme-text-muted z-10" />
                 <CustomInput
                     placeholder="Search characters by name or description..."
                     value={searchTerm}
@@ -81,45 +82,45 @@ const CharactersPanel = () => {
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 overflow-y-auto pb-20">
                 {filteredCharacters.length === 0 ? (
-                    <div className="col-span-full flex flex-col items-center justify-center py-20 bg-white/40 backdrop-blur-xl border border-white/60 rounded-3xl shadow-[0_8px_30px_rgb(0,0,0,0.03)]">
-                        <User size={48} className="text-gray-300 mb-4" />
-                        <p className="text-gray-500 font-medium">No characters found.</p>
-                    </div>
-                ) : (
-                    filteredCharacters.map(char => (
-                        <motion.div
-                            key={char.id}
-                            initial={{ opacity: 0, y: 10 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            className="bg-white/60 backdrop-blur-xl border border-white/60 rounded-2xl p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_12px_40px_rgb(0,0,0,0.08)] transition-all group relative flex flex-col h-full"
-                        >
-                            <div className="flex items-start gap-4 mb-4">
-                                <div className="w-12 h-12 rounded-full overflow-hidden shrink-0 bg-blue-100 flex items-center justify-center relative border-2 border-white shadow-sm">
-                                    {char.photo ? (
-                                        <img src={char.photo} alt={char.name} className="w-full h-full object-cover" />
-                                    ) : (
-                                        <User size={20} className="text-blue-500" />
-                                    )}
+                        <div className="col-span-full flex flex-col items-center justify-center py-20 bg-theme-node backdrop-blur-xl border border-white/60 rounded-3xl shadow-[0_8px_30px_rgb(0,0,0,0.03)] theme-panel">
+                            <User size={48} className="text-theme-text-muted mb-4" />
+                            <p className="text-theme-text-muted font-medium">No characters found.</p>
+                        </div>
+                    ) : (
+                        filteredCharacters.map(char => (
+                            <motion.div
+                                key={char.id}
+                                initial={{ opacity: 0, y: 10 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                className="bg-theme-node backdrop-blur-xl border border-white/60 rounded-2xl p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_12px_40px_rgb(0,0,0,0.08)] transition-all group relative flex flex-col h-full theme-panel"
+                            >
+                                <div className="flex items-start gap-4 mb-4">
+                                    <div className="w-12 h-12 rounded-full overflow-hidden shrink-0 flex items-center justify-center relative border-2 border-white shadow-sm" style={{ backgroundColor: (char.color || '#cbd5f5') + '22', borderColor: (char.color || '#cbd5f5') + '66' }}>
+                                        {char.photo ? (
+                                            <img src={char.photo} alt={char.name} className="w-full h-full object-cover" />
+                                        ) : (
+                                            <User size={20} style={{ color: char.color || '#6366f1' }} />
+                                        )}
+                                    </div>
+                                    <div className="flex-1 min-w-0">
+                                        <h3 className="font-semibold text-theme-text truncate" title={char.name}>{char.name}</h3>
+                                        <span className="text-xs font-medium px-2 py-0.5 rounded-md border inline-block mt-1" style={{ color: char.color || 'var(--accent-color)', backgroundColor: (char.color || '#6366f1') + '22', borderColor: (char.color || '#6366f1') + '55' }}>
+                                            {char.role || 'Character'}
+                                        </span>
+                                    </div>
                                 </div>
-                                <div className="flex-1 min-w-0">
-                                    <h3 className="font-semibold text-gray-900 truncate" title={char.name}>{char.name}</h3>
-                                    <span className="text-xs font-medium text-blue-600 bg-blue-50 px-2 py-0.5 rounded-md border border-blue-100/50 inline-block mt-1">
-                                        {char.role || 'Character'}
-                                    </span>
-                                </div>
-                            </div>
 
                             <div className="flex-1">
-                                <p className="text-sm text-gray-600 line-clamp-4 leading-relaxed bg-white/40 p-3 rounded-xl border border-white/50 h-full">
+                                <p className="text-sm text-theme-text-muted line-clamp-4 leading-relaxed bg-white/10 p-3 rounded-xl border border-white/20 h-full">
                                     {char.description}
                                 </p>
                             </div>
 
-                            <div className="absolute top-4 right-4 opacity-0 group-hover:opacity-100 transition-opacity flex gap-1.5 bg-white/90 backdrop-blur-md p-1 rounded-lg border border-gray-100 shadow-sm">
-                                <button onClick={() => handleOpenForm(char)} className="p-1.5 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded-md transition-colors" title="Edit">
+                            <div className="absolute top-4 right-4 opacity-0 group-hover:opacity-100 transition-opacity flex gap-1.5 bg-theme-node backdrop-blur-md p-1 rounded-lg border border-white/20 shadow-sm">
+                                <button onClick={() => handleOpenForm(char)} className="p-1.5 text-theme-text-muted hover:text-theme-accent hover:bg-white/10 rounded-md transition-colors" title="Edit">
                                     <Edit2 size={14} />
                                 </button>
-                                <button onClick={() => removeCharacter(char.id)} className="p-1.5 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded-md transition-colors" title="Delete">
+                                <button onClick={() => removeCharacter(char.id)} className="p-1.5 text-theme-text-muted hover:text-rose-400 hover:bg-white/10 rounded-md transition-colors" title="Delete">
                                     <Trash2 size={14} />
                                 </button>
                             </div>
@@ -142,9 +143,9 @@ const CharactersPanel = () => {
                     <motion.div
                         initial={{ opacity: 0, scale: 0.95, y: 20 }}
                         animate={{ opacity: 1, scale: 1, y: 0 }}
-                        className="bg-white/90 backdrop-blur-2xl rounded-3xl p-8 w-full max-w-2xl relative z-10 shadow-[0_24px_60px_rgb(0,0,0,0.15)] border border-white/60 max-h-[90vh] flex flex-col"
+                        className="bg-theme-node backdrop-blur-2xl rounded-3xl p-8 w-full max-w-2xl relative z-10 shadow-[0_24px_60px_rgb(0,0,0,0.15)] border border-white/60 max-h-[90vh] flex flex-col theme-panel"
                     >
-                        <h3 className="text-xl font-bold text-gray-800 mb-6">
+                        <h3 className="text-xl font-bold text-theme-text mb-6">
                             {editingChar ? 'Edit Character' : 'Add New Character'}
                         </h3>
 
@@ -192,7 +193,7 @@ const CharactersPanel = () => {
                                         </div>
                                         <div className="flex-1">
                                             <label className="block text-xs font-semibold text-gray-600 mb-1.5 uppercase tracking-wide">Date of Birth (Optional)</label>
-                                            <input
+                                            <CustomInput
                                                 type="date"
                                                 value={formData.dob}
                                                 onChange={(e) => setFormData({ ...formData, dob: e.target.value })}

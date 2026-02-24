@@ -1,70 +1,437 @@
 import { create } from 'zustand';
-
-// Initial dummy data to verify the setup
-const initialNodes = [
-    {
-        id: '1',
-        type: 'narration',
-        position: { x: 250, y: 100 },
-        data: { label: 'Chapter 1: The Beginning', content: 'It was a dark and stormy night...' },
-    },
-    {
-        id: '2',
-        type: 'dialogue',
-        position: { x: 250, y: 300 },
-        data: { label: 'Sherlock', content: 'Did you hear that noise, Watson?' },
-    },
-    {
-        id: '3',
-        type: 'action',
-        position: { x: 550, y: 200 },
-        data: { label: 'Investigation', content: 'Watson draws his revolver and approaches the window.' },
-    },
-];
-
-const initialEdges = [
-    { id: 'e1-2', source: '1', target: '2' },
-    { id: 'e2-3', source: '2', target: '3' },
-];
+import api from '../api/axiosConfig';
 
 const useStore = create((set, get) => ({
-    nodes: initialNodes,
-    edges: initialEdges,
-    setNodes: (nodes) => set({ nodes }),
-    setEdges: (edges) => set({ edges }),
-    onNodesChange: (nodes) => set({ nodes }),
-    onEdgesChange: (edges) => set({ edges }),
-    addNode: (node) => set({ nodes: [...get().nodes, node] }),
-    updateNodeData: (id, dataUpdate) => set({
-        nodes: get().nodes.map(node =>
-            node.id === id ? { ...node, data: { ...node.data, ...dataUpdate } } : node
-        )
+    nodes: [],
+    edges: [],
+    chapters: [],
+    characters: [],
+    locations: [],
+    loading: false,
+
+    // AI States
+    aiModalOpen: false,
+    activeAiNodeId: null,
+    aiMode: null, // 'enhance' or 'suggest'
+    aiResults: null,
+    aiLoading: false,
+    currentProjectId: null,
+    currentChapterId: null,
+    activeTab: 'canvas',
+    project: null,
+    userProfile: null,
+    viewport: { x: 0, y: 0, zoom: 1 },
+    bubbleSettingsOpen: false,
+    activeBubbleId: null,
+
+    // Global UI Modals
+    alertConfig: { isOpen: false, title: '', message: '' },
+    showAlert: (title, message) => set({ alertConfig: { isOpen: true, title, message } }),
+    closeAlert: () => set({ alertConfig: { isOpen: false, title: '', message: '' } }),
+
+    confirmConfig: { isOpen: false, title: '', message: '', onConfirm: null, onCancel: null, isDestructive: false },
+    showConfirm: (config) => set({ confirmConfig: { ...config, isOpen: true } }),
+    closeConfirm: () => set({ confirmConfig: { isOpen: false, title: '', message: '', onConfirm: null, onCancel: null, isDestructive: false } }),
+
+    promptConfig: { isOpen: false, title: '', message: '', defaultValue: '', onConfirm: null },
+    showPrompt: (config) => set({ promptConfig: { ...config, isOpen: true } }),
+    closePrompt: () => set({ promptConfig: { isOpen: false, title: '', message: '', defaultValue: '', onConfirm: null } }),
+
+    setActiveTab: (tab) => set({ activeTab: tab }),
+
+    // --- Core Data Fetching ---
+    updateUserSettings: async (settings) => {
+        try {
+            const res = await api.put('/auth/me', { theme_config: settings });
+            set({ userProfile: res.data });
+        } catch (error) {
+            console.error('Error updating user settings:', error);
+        }
+    },
+
+    fetchProjectData: async (projectId) => {
+        set({ loading: true, currentProjectId: projectId });
+        try {
+            const [nodesRes, edgesRes, chaptersRes, charsRes, locsRes, projectRes, userRes] = await Promise.all([
+                api.get(`/nodes/project/${projectId}`),
+                api.get(`/edges/project/${projectId}`),
+                api.get(`/chapters/project/${projectId}`),
+                api.get(`/characters/project/${projectId}`),
+                api.get(`/locations/project/${projectId}`),
+                api.get(`/projects/${projectId}`),
+                api.get('/auth/me')
+            ]);
+
+            // Transform backend nodes to React Flow format
+            const flowNodes = nodesRes.data.map(n => ({
+                id: n.id.toString(),
+                type: n.type,
+                position: { x: n.pos_x, y: n.pos_y },
+                width: n.width,
+                height: n.height,
+                style: { width: n.width, height: n.height },
+                data: {
+                    label: n.title,
+                    content: n.content,
+                    character: n.metadata_json?.character || '',
+                    chapter_id: n.chapter_id,
+                    color: n.color,
+                    font_size: n.font_size,
+                    font_family: n.font_family
+                },
+            }));
+
+            // Transform backend edges
+            const flowEdges = edgesRes.data.map(e => ({
+                id: e.id.toString(),
+                source: e.from_node_id.toString(),
+                target: e.to_node_id.toString(),
+                data: { condition: e.condition }
+            }));
+
+            const chapters = chaptersRes.data;
+            const defaultChapterId = chapters.length > 0 ? chapters[0].id : null;
+
+            set({
+                nodes: flowNodes,
+                edges: flowEdges,
+                chapters: chapters,
+                currentChapterId: defaultChapterId,
+                characters: charsRes.data,
+                locations: locsRes.data,
+                project: projectRes.data,
+                userProfile: userRes.data,
+                viewport: projectRes.data.last_viewport || { x: 0, y: 0, zoom: 1 }
+            });
+        } catch (error) {
+            console.error('Error fetching project data:', error);
+        } finally {
+            set({ loading: false });
+        }
+    },
+
+    setCurrentChapterId: (id) => set({ currentChapterId: id }),
+
+    // --- AI Methods ---
+    openAIModal: (nodeId, mode) => set({
+        aiModalOpen: true,
+        activeAiNodeId: nodeId,
+        aiMode: mode,
+        aiResults: null,
+        aiLoading: false
     }),
 
+    closeAIModal: () => set({
+        aiModalOpen: false,
+        activeAiNodeId: null,
+        aiMode: null,
+        aiResults: null,
+        aiLoading: false
+    }),
+
+    runAIQuery: async () => {
+        const { activeAiNodeId, aiMode } = get();
+        if (!activeAiNodeId || !aiMode) return;
+
+        set({ aiLoading: true, aiResults: null });
+        try {
+            const endpoint = aiMode === 'enhance' ? `/ai/enhance/${activeAiNodeId}` : `/ai/suggest/${activeAiNodeId}`;
+            const res = await api.post(endpoint);
+            set({ aiResults: res.data });
+        } catch (error) {
+            console.error('Error running AI query:', error);
+            // Default mock for simplicity if backend fails
+            const mockRes = aiMode === 'enhance'
+                ? { enhanced: "✨ [Error Fallback] The backend AI service failed to respond." }
+                : { options: ["✨ [Error Fallback] Option 1", "✨ Option 2", "✨ Option 3"] };
+            set({ aiResults: mockRes });
+        } finally {
+            set({ aiLoading: false });
+        }
+    },
+
+    applyAIResult: async (resultText) => {
+        const { activeAiNodeId, aiMode, updateNodeData, nodes, addNode, addEdge, currentProjectId } = get();
+        if (!activeAiNodeId) return;
+
+        if (aiMode === 'enhance') {
+            await updateNodeData(activeAiNodeId, { content: resultText });
+        } else if (aiMode === 'suggest') {
+            const parentNode = nodes.find(n => n.id === activeAiNodeId);
+            if (parentNode && currentProjectId) {
+                const newPos = { x: parentNode.position.x, y: parentNode.position.y + 150 };
+                const newNodeData = {
+                    type: 'narration',
+                    position: newPos,
+                    data: { label: 'AI Suggestion', content: resultText }
+                };
+                const createdNode = await addNode(currentProjectId, newNodeData);
+                if (createdNode) {
+                    await addEdge(currentProjectId, { source: activeAiNodeId, target: createdNode.id });
+                }
+            }
+        }
+        get().closeAIModal();
+    },
+
+    openBubbleSettings: (nodeId) => set({ bubbleSettingsOpen: true, activeBubbleId: nodeId }),
+    closeBubbleSettings: () => set({ bubbleSettingsOpen: false, activeBubbleId: null }),
+
+    // --- Nodes Management ---
+    setNodes: (nodes) => set({ nodes }),
+    onNodesChange: (changes) => {
+        // Standard React Flow change handler, we'll sync positions periodically or on drag stop
+        // For simplicity in MVP, we just update local state here
+        set({ nodes: changes });
+    },
+
+    addNode: async (projectId, nodeData) => {
+        try {
+            const res = await api.post('/nodes/', {
+                project_id: projectId,
+                type: nodeData.type,
+                chapter_id: nodeData.data?.chapter_id || null,
+                title: nodeData.data?.label || '',
+                content: nodeData.data?.content || '',
+                pos_x: nodeData.position.x,
+                pos_y: nodeData.position.y,
+                width: nodeData.width || 280,
+                height: nodeData.height || null,
+                font_size: nodeData.data?.font_size || null,
+                font_family: nodeData.data?.font_family || null
+            });
+            const newNode = {
+                id: res.data.id.toString(),
+                type: res.data.type,
+                position: { x: res.data.pos_x, y: res.data.pos_y },
+                width: res.data.width,
+                height: res.data.height,
+                style: { width: res.data.width, height: res.data.height },
+                data: {
+                    label: res.data.title,
+                    content: res.data.content,
+                    chapter_id: res.data.chapter_id,
+                    font_size: res.data.font_size,
+                    font_family: res.data.font_family
+                }
+            };
+            set({ nodes: [...get().nodes, newNode] });
+            return newNode;
+        } catch (error) {
+            console.error('Error adding node:', error);
+        }
+    },
+
+    updateNodeData: async (id, dataUpdate) => {
+        // Optimistic UI Update
+        set({
+            nodes: get().nodes.map(node => {
+                if (node.id === id) {
+                    const newNode = { ...node, data: { ...node.data, ...dataUpdate } };
+                    if (dataUpdate.type !== undefined) {
+                        newNode.type = dataUpdate.type;
+                    }
+                    if (dataUpdate.width !== undefined) {
+                        newNode.width = dataUpdate.width;
+                        newNode.style = { ...newNode.style, width: dataUpdate.width };
+                    }
+                    if (dataUpdate.height !== undefined) {
+                        newNode.height = dataUpdate.height;
+                        newNode.style = { ...newNode.style, height: dataUpdate.height };
+                    }
+                    return newNode;
+                }
+                return node;
+            })
+        });
+        // Sync to backend
+        try {
+            const apiUpdate = {};
+            if (dataUpdate.label !== undefined) apiUpdate.title = dataUpdate.label;
+            if (dataUpdate.content !== undefined) apiUpdate.content = dataUpdate.content;
+            if (dataUpdate.type !== undefined) apiUpdate.type = dataUpdate.type;
+            if (dataUpdate.chapter_id !== undefined) apiUpdate.chapter_id = dataUpdate.chapter_id;
+            if (dataUpdate.width !== undefined) apiUpdate.width = dataUpdate.width;
+            if (dataUpdate.height !== undefined) apiUpdate.height = dataUpdate.height;
+            if (dataUpdate.character !== undefined) {
+                apiUpdate.metadata_json = { character: dataUpdate.character };
+            }
+            if (dataUpdate.font_size !== undefined) apiUpdate.font_size = dataUpdate.font_size;
+            if (dataUpdate.font_family !== undefined) apiUpdate.font_family = dataUpdate.font_family;
+            if (Object.keys(apiUpdate).length > 0) {
+                await api.put(`/nodes/${id}`, apiUpdate);
+            }
+        } catch (error) {
+            console.error('Error updating node:', error);
+        }
+    },
+
+    syncNodePosition: async (id, position) => {
+        try {
+            await api.put(`/nodes/${id}`, { pos_x: position.x, pos_y: position.y });
+        } catch (error) {
+            console.error('Error syncing position:', error);
+        }
+    },
+
+    removeNode: async (id) => {
+        try {
+            await api.delete(`/nodes/${id}`);
+            set({
+                nodes: get().nodes.filter(n => n.id !== id),
+                edges: get().edges.filter(e => e.source !== id && e.target !== id)
+            });
+        } catch (error) {
+            console.error('Error deleting node:', error);
+        }
+    },
+
+
+    // --- Edges Management ---
+    setEdges: (edges) => set({ edges }),
+    onEdgesChange: (changes) => {
+        set({ edges: changes });
+    },
+    addEdge: async (projectId, edgeParams) => {
+        try {
+            const res = await api.post('/edges/', {
+                project_id: projectId,
+                from_node_id: parseInt(edgeParams.source),
+                to_node_id: parseInt(edgeParams.target)
+            });
+            const newEdge = {
+                id: res.data.id.toString(),
+                source: res.data.from_node_id.toString(),
+                target: res.data.to_node_id.toString(),
+            };
+            set({ edges: [...get().edges, newEdge] });
+        } catch (error) {
+            console.error('Error adding edge:', error);
+        }
+    },
+    removeEdge: async (id) => {
+        try {
+            await api.delete(`/edges/${id}`);
+            set({ edges: get().edges.filter(e => e.id !== id) });
+        } catch (error) {
+            console.error('Error deleting edge:', error);
+        }
+    },
+
+
     // --- Characters Management ---
-    characters: [
-        { id: 'c1', name: 'John Doe', description: 'The brave protagonist looking for his lost memories.', role: 'Protagonist' },
-        { id: 'c2', name: 'Jane Smith', description: 'A cunning thief with a heart of gold.', role: 'Deuteragonist' }
-    ],
-    setCharacters: (chars) => set({ characters: chars }),
-    addCharacter: (char) => set((state) => ({ characters: [...state.characters, char] })),
-    updateCharacter: (id, data) => set((state) => ({
-        characters: state.characters.map((c) => (c.id === id ? { ...c, ...data } : c)),
-    })),
-    removeCharacter: (id) => set((state) => ({
-        characters: state.characters.filter((c) => c.id !== id),
-    })),
+    addCharacter: async (projectId, charData) => {
+        try {
+            const res = await api.post('/characters/', { ...charData, project_id: projectId });
+            set((state) => ({ characters: [...state.characters, res.data] }));
+        } catch (error) {
+            console.error('Error adding character:', error);
+        }
+    },
+    updateCharacter: async (id, data) => {
+        try {
+            const res = await api.put(`/characters/${id}`, data);
+            set((state) => ({
+                characters: state.characters.map((c) => (c.id === id ? res.data : c)),
+            }));
+        } catch (error) {
+            console.error('Error updating character:', error);
+        }
+    },
+    removeCharacter: async (id) => {
+        try {
+            await api.delete(`/characters/${id}`);
+            set((state) => ({
+                characters: state.characters.filter((c) => c.id !== id),
+            }));
+        } catch (error) {
+            console.error('Error deleting character:', error);
+        }
+    },
 
     // --- Locations Management ---
-    locations: [],
-    setLocations: (locs) => set({ locations: locs }),
-    addLocation: (loc) => set((state) => ({ locations: [...state.locations, loc] })),
-    updateLocation: (id, data) => set((state) => ({
-        locations: state.locations.map((l) => (l.id === id ? { ...l, ...data } : l)),
-    })),
-    removeLocation: (id) => set((state) => ({
-        locations: state.locations.filter((l) => l.id !== id),
-    })),
+    addLocation: async (projectId, locData) => {
+        try {
+            const res = await api.post('/locations/', { ...locData, project_id: projectId });
+            set((state) => ({ locations: [...state.locations, res.data] }));
+        } catch (error) {
+            console.error('Error adding location:', error);
+        }
+    },
+    updateLocation: async (id, data) => {
+        try {
+            const res = await api.put(`/locations/${id}`, data);
+            set((state) => ({
+                locations: state.locations.map((l) => (l.id === id ? res.data : l)),
+            }));
+        } catch (error) {
+            console.error('Error updating location:', error);
+        }
+    },
+    removeLocation: async (id) => {
+        try {
+            await api.delete(`/locations/${id}`);
+            set((state) => ({
+                locations: state.locations.filter((l) => l.id !== id),
+            }));
+        } catch (error) {
+            console.error('Error deleting location:', error);
+        }
+    },
+
+    // --- Chapters Management ---
+    addChapter: async (projectId, chapterData) => {
+        try {
+            const res = await api.post('/chapters/', { ...chapterData, project_id: projectId });
+            set((state) => ({ chapters: [...state.chapters, res.data] }));
+        } catch (error) {
+            console.error('Error adding chapter:', error);
+        }
+    },
+    updateChapter: async (id, data) => {
+        try {
+            const res = await api.put(`/chapters/${id}`, data);
+            set((state) => ({
+                chapters: state.chapters.map((c) => (c.id === id ? res.data : c)),
+            }));
+        } catch (error) {
+            console.error('Error updating chapter:', error);
+        }
+    },
+    removeChapter: async (id) => {
+        try {
+            await api.delete(`/chapters/${id}`);
+            set((state) => ({
+                chapters: state.chapters.filter((c) => c.id !== id),
+            }));
+        } catch (error) {
+            console.error('Error deleting chapter:', error);
+        }
+    },
+
+    updateProjectSettings: async (projectId, settings) => {
+        try {
+            const res = await api.put(`/projects/${projectId}`, settings);
+            set({ project: res.data });
+        } catch (error) {
+            console.error('Error updating project settings:', error);
+        }
+    },
+
+    updateViewport: async (projectId, viewport) => {
+        // Debounce or sync periodically if needed, for now sync on move end
+        try {
+            await api.put(`/projects/${projectId}`, { last_viewport: viewport });
+            set({ viewport });
+        } catch (error) {
+            console.error('Error updating viewport:', error);
+        }
+    },
+
+    logout: () => {
+        localStorage.removeItem('token');
+        window.location.href = '/login';
+    }
 }));
 
 export default useStore;

@@ -1,25 +1,80 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Plus, Clock, FolderOpen } from 'lucide-react';
+import { Plus, Clock, FolderOpen, Trash2, Edit2, AlertCircle } from 'lucide-react';
+import api from '../api/axiosConfig';
+import useStore from '../store/useStore';
 
 const Dashboard = () => {
     const navigate = useNavigate();
-    // Use state for projects to allow adding new ones
-    const [projects, setProjects] = useState([
-        { id: 1, title: 'The Silent Echo', lastModified: '2 days ago' },
-        { id: 2, title: 'Project Nebula', lastModified: '1 hour ago' },
-    ]);
+    const [projects, setProjects] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const { showConfirm, showPrompt } = useStore();
 
-    const handleNewProject = () => {
-        const newId = projects.length > 0 ? Math.max(...projects.map(p => p.id)) + 1 : 1;
-        const newProject = {
-            id: newId,
-            title: `Untitled Project ${newId}`,
-            lastModified: 'Just now'
-        };
-        setProjects([...projects, newProject]);
-        // Optionally redirect immediately: navigate(`/project/${newId}`);
+    useEffect(() => {
+        fetchProjects();
+    }, []);
+
+    const fetchProjects = async () => {
+        try {
+            const response = await api.get('/projects/');
+            setProjects(response.data);
+        } catch (error) {
+            console.error('Failed to fetch projects:', error);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleNewProject = async () => {
+        try {
+            const newProjectTitle = `Untitled Project ${projects.length + 1}`;
+            const response = await api.post('/projects/', {
+                title: newProjectTitle,
+                description: 'A new writing project.'
+            });
+            setProjects([...projects, response.data]);
+        } catch (error) {
+            console.error('Failed to create project:', error);
+        }
+    };
+
+    const handleDeleteProject = async (id, e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        showConfirm({
+            title: 'Delete Project',
+            message: 'Are you sure you want to delete this project? This action cannot be undone.',
+            isDestructive: true,
+            onConfirm: async () => {
+                try {
+                    await api.delete(`/projects/${id}`);
+                    setProjects(prev => prev.filter(p => p.id !== id));
+                } catch (error) {
+                    console.error('Failed to delete project:', error);
+                }
+            }
+        });
+    };
+
+    const handleEditProject = async (id, currentTitle, e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        showPrompt({
+            title: 'Edit Project Title',
+            message: 'Enter new project title:',
+            defaultValue: currentTitle,
+            onConfirm: async (newTitle) => {
+                if (newTitle && newTitle !== currentTitle) {
+                    try {
+                        const response = await api.put(`/projects/${id}`, { title: newTitle });
+                        setProjects(prev => prev.map(p => p.id === id ? { ...p, title: response.data.title } : p));
+                    } catch (error) {
+                        console.error('Failed to update project:', error);
+                    }
+                }
+            }
+        });
     };
 
     // Calm Motion Design
@@ -69,7 +124,9 @@ const Dashboard = () => {
                     </motion.button>
                 </div>
 
-                {projects.length === 0 ? (
+                {loading ? (
+                    <div className="flex justify-center items-center p-20 text-gray-400">Loading projects...</div>
+                ) : projects.length === 0 ? (
                     <div className="flex flex-col items-center justify-center p-20 text-gray-500 bg-white/40 backdrop-blur-xl border border-white/60 shadow-[0_8px_30px_rgb(0,0,0,0.04)] rounded-3xl">
                         <FolderOpen size={48} className="mb-4 text-gray-400" />
                         <p className="font-medium">No projects yet. Start your writing journey!</p>
@@ -79,22 +136,36 @@ const Dashboard = () => {
                         {projects.map((project) => (
                             <Link key={project.id} to={`/project/${project.id}`} className="block">
                                 <motion.div
-                                    className="bg-white/60 backdrop-blur-xl p-6 rounded-2xl border border-white/60 shadow-[0_8px_30px_rgb(0,0,0,0.04)] cursor-pointer h-full flex flex-col justify-between"
+                                    className="bg-white/60 backdrop-blur-xl p-6 rounded-2xl border border-white/60 shadow-[0_8px_30px_rgb(0,0,0,0.04)] cursor-pointer h-full flex flex-col justify-between group relative"
                                     initial="rest"
                                     whileHover="hover"
                                     animate="rest"
                                     variants={cardHover}
                                     transition={{ duration: 0.2, ease: 'easeOut' }}
                                 >
-                                    <div>
-                                        <h3 className="text-lg font-semibold text-gray-800 mb-2 line-clamp-2">{project.title}</h3>
-                                        <p className="text-sm text-gray-600 line-clamp-3 leading-relaxed">
-                                            Click to open and continue editing the narrative map...
+                                    <div className="flex flex-col h-full">
+                                        <div className="flex justify-between items-start mb-2">
+                                            <h3 className="text-lg font-semibold text-gray-800 line-clamp-1">{project.title}</h3>
+                                            <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                                                <button
+                                                    onClick={(e) => handleEditProject(project.id, project.title, e)}
+                                                    className="p-1.5 text-gray-400 hover:text-blue-500 hover:bg-blue-50 rounded-lg transition-all"
+                                                    title="Edit Title"
+                                                >
+                                                    <Edit2 size={14} />
+                                                </button>
+                                                <button
+                                                    onClick={(e) => handleDeleteProject(project.id, e)}
+                                                    className="p-1.5 text-gray-400 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-all"
+                                                    title="Delete Project"
+                                                >
+                                                    <Trash2 size={14} />
+                                                </button>
+                                            </div>
+                                        </div>
+                                        <p className="text-sm text-gray-600 line-clamp-3 leading-relaxed flex-1">
+                                            {project.description || "No description provided."}
                                         </p>
-                                    </div>
-                                    <div className="inline-flex items-center gap-1.5 text-xs text-gray-500 font-medium mt-6 bg-white/50 px-2 py-1 rounded-md w-fit border border-white/50">
-                                        <Clock size={12} />
-                                        Last edited: {project.lastModified}
                                     </div>
                                 </motion.div>
                             </Link>

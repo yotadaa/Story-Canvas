@@ -1,9 +1,13 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Plus, User, Search, Trash2, Edit2, Image as ImageIcon } from 'lucide-react';
-import useStore from '../store/useStore';
+import useStore from '../../store/useStore';
+import CustomInput from '../ui/CustomInput';
+import CustomTextArea from '../ui/CustomTextArea';
+import { useParams } from 'react-router-dom';
 
 const CharactersPanel = () => {
+    const { projectId } = useParams();
     const { characters, addCharacter, updateCharacter, removeCharacter } = useStore();
     const [searchTerm, setSearchTerm] = useState('');
     const [isFormOpen, setIsFormOpen] = useState(false);
@@ -42,10 +46,7 @@ const CharactersPanel = () => {
         if (editingChar) {
             updateCharacter(editingChar, formData);
         } else {
-            addCharacter({
-                id: `char_${Date.now()}`,
-                ...formData
-            });
+            addCharacter(projectId, formData);
         }
         setIsFormOpen(false);
     };
@@ -69,13 +70,12 @@ const CharactersPanel = () => {
             </div>
 
             <div className="mb-6 relative">
-                <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-                <input
-                    type="text"
+                <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 z-10" />
+                <CustomInput
                     placeholder="Search characters by name or description..."
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
-                    className="w-full bg-white/60 backdrop-blur-md border border-white/60 shadow-[0_4px_20px_rgb(0,0,0,0.03)] rounded-xl py-2.5 pl-10 pr-4 text-gray-700 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500/50 transition-all"
+                    className="pl-10"
                 />
             </div>
 
@@ -174,23 +174,19 @@ const CharactersPanel = () => {
                                 <div className="flex-1 space-y-4">
                                     <div>
                                         <label className="block text-xs font-semibold text-gray-600 mb-1.5 uppercase tracking-wide">Name *</label>
-                                        <input
-                                            type="text"
+                                        <CustomInput
                                             required
                                             value={formData.name}
                                             onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                                            className="w-full bg-white/50 border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-400 transition-all text-sm font-medium"
                                             placeholder="John Doe"
                                         />
                                     </div>
                                     <div className="flex gap-4">
                                         <div className="flex-1">
                                             <label className="block text-xs font-semibold text-gray-600 mb-1.5 uppercase tracking-wide">Role (Optional)</label>
-                                            <input
-                                                type="text"
+                                            <CustomInput
                                                 value={formData.role}
                                                 onChange={(e) => setFormData({ ...formData, role: e.target.value })}
-                                                className="w-full bg-white/50 border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-400 transition-all text-sm"
                                                 placeholder="Protagonist, Villain..."
                                             />
                                         </div>
@@ -209,12 +205,11 @@ const CharactersPanel = () => {
 
                             <div>
                                 <label className="block text-xs font-semibold text-gray-600 mb-1.5 uppercase tracking-wide">Description / Background *</label>
-                                <textarea
+                                <CustomTextArea
                                     required
                                     rows="4"
                                     value={formData.description}
                                     onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                                    className="w-full bg-white/50 border border-gray-200 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-400 transition-all text-sm resize-none"
                                     placeholder="Brief background story and visual description..."
                                 />
                             </div>
@@ -222,21 +217,19 @@ const CharactersPanel = () => {
                             <div className="grid grid-cols-2 gap-4">
                                 <div>
                                     <label className="block text-xs font-semibold text-gray-600 mb-1.5 uppercase tracking-wide">Personality Traits (Optional)</label>
-                                    <textarea
+                                    <CustomTextArea
                                         rows="2"
                                         value={formData.personality}
                                         onChange={(e) => setFormData({ ...formData, personality: e.target.value })}
-                                        className="w-full bg-white/50 border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-400 transition-all text-sm resize-none"
                                         placeholder="Brave, stubborn, loyal..."
                                     />
                                 </div>
                                 <div>
                                     <label className="block text-xs font-semibold text-gray-600 mb-1.5 uppercase tracking-wide">Goals / Motivations (Optional)</label>
-                                    <textarea
+                                    <CustomTextArea
                                         rows="2"
                                         value={formData.goals}
                                         onChange={(e) => setFormData({ ...formData, goals: e.target.value })}
-                                        className="w-full bg-white/50 border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-400 transition-all text-sm resize-none"
                                         placeholder="Determine to find the truth..."
                                     />
                                 </div>

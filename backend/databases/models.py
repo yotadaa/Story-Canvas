@@ -32,6 +32,21 @@ class User(Base):
     name = Column(String, index=True)
     email = Column(String, unique=True, index=True)
     password = Column(String)
+    theme_config = Column(
+        JSON,
+        default={
+            "template": "light",
+            "accent_color": "#2563eb",
+            "card_color": "#ffffff",
+            "sidebar_color": "#ffffff",
+            "bg_gradient_start": "#FAFAFA",
+            "bg_gradient_end": "#F4F6F8",
+            "text_primary": "#1f2937",
+            "text_secondary": "#6b7280",
+            "glassmorphism": True,
+            "blur_amount": 10,
+        },
+    )
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     projects = relationship("Project", back_populates="owner")
@@ -44,6 +59,12 @@ class Project(Base):
     user_id = Column(Integer, ForeignKey("users.id"))
     title = Column(String, index=True)
     description = Column(Text, nullable=True)
+    default_font_size = Column(Integer, default=14)
+    default_font_family = Column(String, default="Inter")
+    theme_config = Column(
+        JSON, nullable=True
+    )  # Kept for backwards compatibility visually but unused
+    last_viewport = Column(JSON, nullable=True)  # {x, y, zoom}
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     owner = relationship("User", back_populates="projects")
@@ -56,9 +77,28 @@ class Project(Base):
     characters = relationship(
         "Character", back_populates="project", cascade="all, delete-orphan"
     )
+    locations = relationship(
+        "Location", back_populates="project", cascade="all, delete-orphan"
+    )
+    chapters = relationship(
+        "Chapter", back_populates="project", cascade="all, delete-orphan"
+    )
     files = relationship(
         "ProjectFile", back_populates="project", cascade="all, delete-orphan"
     )
+
+
+class Chapter(Base):
+    __tablename__ = "chapters"
+
+    id = Column(Integer, primary_key=True, index=True)
+    project_id = Column(Integer, ForeignKey("projects.id"))
+    title = Column(String, default="Untitled Chapter")
+    order_index = Column(Integer, default=0)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    project = relationship("Project", back_populates="chapters")
+    nodes = relationship("StoryNode", back_populates="chapter")
 
 
 class NodeType(str, enum.Enum):
@@ -78,16 +118,22 @@ class StoryNode(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     project_id = Column(Integer, ForeignKey("projects.id"))
+    chapter_id = Column(Integer, ForeignKey("chapters.id"), nullable=True)
     type = Column(Enum(NodeType), default=NodeType.narration)
     title = Column(String, nullable=True)
     content = Column(Text, nullable=True)
     pos_x = Column(Float, default=0.0)
     pos_y = Column(Float, default=0.0)
+    width = Column(Float, default=280.0)
+    height = Column(Float, nullable=True)
     color = Column(String, nullable=True)
+    font_size = Column(Integer, nullable=True)
+    font_family = Column(String, nullable=True)
     metadata_json = Column(JSON, nullable=True)  # Tone, POVs, tags
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     project = relationship("Project", back_populates="nodes")
+    chapter = relationship("Chapter", back_populates="nodes")
     characters = relationship(
         "Character", secondary=node_character_map, back_populates="nodes"
     )
@@ -124,11 +170,26 @@ class Character(Base):
     description = Column(Text, nullable=True)
     personality_json = Column(JSON, nullable=True)
     speaking_style = Column(Text, nullable=True)
+    color = Column(String, nullable=True)
 
     project = relationship("Project", back_populates="characters")
     nodes = relationship(
         "StoryNode", secondary=node_character_map, back_populates="characters"
     )
+
+
+class Location(Base):
+    __tablename__ = "locations"
+
+    id = Column(Integer, primary_key=True, index=True)
+    project_id = Column(Integer, ForeignKey("projects.id"))
+    name = Column(String, index=True)
+    climate = Column(String, nullable=True)
+    description = Column(Text, nullable=True)
+    importance = Column(Text, nullable=True)
+    color = Column(String, nullable=True)
+
+    project = relationship("Project", back_populates="locations")
 
 
 class Revision(Base):

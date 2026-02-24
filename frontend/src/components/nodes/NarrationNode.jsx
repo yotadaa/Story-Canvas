@@ -1,20 +1,45 @@
 import React, { memo } from 'react';
-import { Handle, Position, useReactFlow } from 'reactflow';
-import { motion } from 'framer-motion';
-import { X, Plus } from 'lucide-react';
+import { Handle, Position, useReactFlow, NodeResizer } from 'reactflow';
+import { Plus, Sparkles, Settings2 } from 'lucide-react';
 import useStore from '../../store/useStore';
+import CustomSelect from '../ui/CustomSelect';
+import CustomInput from '../ui/CustomInput';
+import CustomTextArea from '../ui/CustomTextArea';
 
 const NarrationNode = ({ id, data, selected }) => {
     const updateNodeData = useStore(state => state.updateNodeData);
-    const { setNodes, setEdges, getNodes } = useReactFlow();
+    const openAIModal = useStore(state => state.openAIModal);
+    const openBubbleSettings = useStore(state => state.openBubbleSettings);
+    const removeNode = useStore(state => state.removeNode);
+    const project = useStore(state => state.project);
+    const { getNodes } = useReactFlow();
+
+    const defaultFontSize = project?.default_font_size || 14;
+    const defaultFontFamily = project?.default_font_family || 'Inter';
 
     const onChange = (evt) => {
         updateNodeData(id, { content: evt.target.value });
     };
 
     const onDelete = () => {
-        setNodes((nodes) => nodes.filter(n => n.id !== id));
-        setEdges((edges) => edges.filter(e => e.source !== id && e.target !== id));
+        removeNode(id);
+    };
+
+    const nodeTypes = [
+        { value: 'narration', label: 'Narration', color: '#3B82F6' },
+        { value: 'dialogue', label: 'Dialogue', color: '#D946EF' },
+        { value: 'action', label: 'Action', color: '#F43F5E' },
+        { value: 'place', label: 'Place', color: '#10B981' },
+        { value: 'character', label: 'Character', color: '#6366F1' },
+        { value: 'emotion', label: 'Emotion', color: '#F97316' },
+        { value: 'decision', label: 'Decision', color: '#F59E0B' },
+    ];
+
+    const currentType = nodeTypes.find(t => t.value === (data.type || 'narration')) || nodeTypes[0];
+
+    const onTypeChange = (evt) => {
+        const newType = evt.target.value;
+        updateNodeData(id, { type: newType, label: newType.charAt(0).toUpperCase() + newType.slice(1) });
     };
 
     const onAddFollowUp = () => {
@@ -22,70 +47,95 @@ const NarrationNode = ({ id, data, selected }) => {
         const currentNode = nodes.find(n => n.id === id);
         if (!currentNode) return;
 
-        const newId = `node_${Date.now()}`;
-        const newNode = {
-            id: newId,
+        const newNodeData = {
             type: 'narration',
-            position: { x: currentNode.position.x, y: currentNode.position.y + 150 },
-            data: { label: 'Narration', content: '' }
+            position: { x: currentNode.position.x, y: currentNode.position.y + 200 },
+            width: currentNode.width || 280,
+            height: currentNode.height || 150,
+            data: { label: 'Narration', content: '', chapter_id: data.chapter_id }
         };
-        const newEdge = {
-            id: `edge_${id}_${newId}`,
-            source: id,
-            target: newId,
-            type: 'smoothstep',
-            animated: true,
-            style: { stroke: '#9CA3AF', strokeWidth: 2 }
-        };
-
-        setNodes(nds => [...nds, newNode]);
-        setEdges(eds => [...eds, newEdge]);
-    };
-
-    const onLabelChange = (evt) => {
-        updateNodeData(id, { label: evt.target.value });
+        useStore.getState().addNode(useStore.getState().currentProjectId, newNodeData).then(newNode => {
+            if (newNode) {
+                useStore.getState().addEdge(useStore.getState().currentProjectId, { source: id, target: newNode.id });
+            }
+        });
     };
 
     return (
-        <motion.div
-            whileHover={{ y: -2 }}
-            className={`bg-white/95 backdrop-blur-md px-5 py-4 w-72 transition-all rounded-2xl group
-                ${selected ? 'shadow-[0_8px_30px_rgb(0,0,0,0.12)] border border-blue-400/60 ring-2 ring-blue-100' : 'shadow-[0_4px_20px_rgb(0,0,0,0.06)] border border-gray-100'}
+        <div
+            style={{ width: '100%', height: '100%', minWidth: '200px', minHeight: '150px' }}
+            className={`bg-theme-node backdrop-blur-theme-glass transition-all rounded-2xl group relative flex flex-col border-2
+                ${selected ? 'shadow-[0_8px_30px_rgb(0,0,0,0.12)] border-theme-accent z-50' : 'shadow-[0_4px_20px_rgb(0,0,0,0.06)] border-white/20'}
             `}
         >
-            <Handle type="target" position={Position.Top} className="w-2.5 h-2.5 bg-gray-300 border-2 border-white" />
-
-            <div className="flex items-center justify-between mb-3 border-b border-gray-100/50 pb-2 relative">
-                <div className="flex items-center gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity z-10 w-12">
-                    <button onClick={onDelete} className="w-2.5 h-2.5 rounded-full bg-red-400 hover:bg-red-500 shadow-sm border border-red-500/20" title="Close" />
-                    <button className="w-2.5 h-2.5 rounded-full bg-yellow-400 hover:bg-yellow-500 shadow-sm border border-yellow-500/20" title="Minimize" />
-                    <button className="w-2.5 h-2.5 rounded-full bg-green-400 hover:bg-green-500 shadow-sm border border-green-500/20" title="Expand" />
-                </div>
-                <div className="absolute left-0 right-0 flex justify-center pointer-events-none">
-                    <input
-                        type="text"
-                        value={data.label !== undefined ? data.label : 'Narration'}
-                        onChange={onLabelChange}
-                        className="font-semibold text-[10px] uppercase tracking-wider text-gray-500 bg-transparent border-none text-center focus:ring-0 p-0 w-32 pointer-events-auto nodrag"
-                    />
-                </div>
-                <div className="w-12"></div>
-            </div>
-
-            <textarea
-                className="w-full text-sm text-gray-700 leading-relaxed font-medium bg-transparent border-none resize-none focus:ring-0 focus:outline-none placeholder-gray-300 overflow-hidden nodrag"
-                value={data.content || ''}
-                onChange={onChange}
-                placeholder="Start writing..."
-                rows={4}
+            <NodeResizer
+                minWidth={200}
+                minHeight={150}
+                isVisible={selected}
+                lineClassName="border-theme-accent"
+                handleClassName="h-3 w-3 bg-white border-2 border-theme-accent rounded-full"
+                onResizeEnd={(evt, params) => {
+                    updateNodeData(id, { width: params.width, height: params.height });
+                }}
             />
 
-            <button onClick={onAddFollowUp} className="absolute -bottom-3 right-1/2 translate-x-1/2 bg-white border border-gray-200 text-gray-400 hover:text-blue-500 hover:border-blue-200 shadow-sm rounded-full p-1 opacity-0 group-hover:opacity-100 transition-all z-10">
-                <Plus size={14} />
-            </button>
+            <Handle type="target" position={Position.Top} className="w-2.5 h-2.5 bg-gray-300 border-2 border-white" />
+
+            <div className="px-4 py-3 border-b border-gray-100/50 relative flex items-center justify-between">
+                <div className="flex items-center gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity z-10">
+                    <button onClick={onDelete} className="w-3 h-3 rounded-full bg-red-400 hover:bg-red-500 shadow-sm border border-red-500/20" />
+                </div>
+
+                <div className="flex flex-col items-center flex-1 mx-2 relative z-20">
+                    <CustomSelect
+                        value={data.type || 'narration'}
+                        onChange={onTypeChange}
+                        options={nodeTypes}
+                        className="text-center"
+                        labelStyle={{ color: currentType.color, fontSize: '10px', fontWeight: 'bold', textTransform: 'uppercase', letterSpacing: '0.05em' }}
+                    />
+                </div>
+
+                <div className="flex gap-1 items-center">
+                    <button onClick={() => openBubbleSettings(id)} className="text-gray-400 hover:text-gray-600 bg-gray-50 hover:bg-gray-100 rounded p-1 opacity-0 group-hover:opacity-100 transition-opacity" title="Bubble Settings">
+                        <Settings2 size={12} />
+                    </button>
+                    <button onClick={() => openAIModal(id, 'enhance')} className="text-purple-400 hover:text-purple-600 bg-purple-50 hover:bg-purple-100 rounded p-1 opacity-0 group-hover:opacity-100 transition-opacity" title="AI Magic Rewrite">
+                        <Sparkles size={12} />
+                    </button>
+                </div>
+            </div>
+
+            <div className="flex-1 p-4 flex flex-col">
+                <CustomInput
+                    value={data.label || ''}
+                    onChange={(e) => updateNodeData(id, { label: e.target.value })}
+                    className="w-full font-bold text-theme-text mb-2 placeholder-theme-text-muted/50 bg-transparent"
+                    placeholder="Title..."
+                />
+                <CustomTextArea
+                    style={{
+                        fontSize: `${data.font_size || defaultFontSize}px`,
+                        fontFamily: data.font_family || defaultFontFamily
+                    }}
+                    className="flex-1 w-full text-theme-text-muted hover:text-theme-text leading-relaxed font-medium placeholder-theme-text-muted/50 bg-transparent focus:outline-none resize-none"
+                    value={data.content || ''}
+                    onChange={onChange}
+                    placeholder="Start writing..."
+                />
+            </div>
+
+            <div className="absolute -bottom-3 left-1/2 -translate-x-1/2 flex gap-1 opacity-0 group-hover:opacity-100 transition-all z-10">
+                <button onClick={onAddFollowUp} className="bg-white border border-gray-200 text-gray-400 hover:text-blue-500 hover:border-blue-200 shadow-sm rounded-full p-1" title="Add Next Node">
+                    <Plus size={14} />
+                </button>
+                <button onClick={() => openAIModal(id, 'suggest')} className="bg-white border border-purple-200 text-purple-400 hover:text-purple-600 hover:bg-purple-50 shadow-sm rounded-full p-1" title="AI Suggest Next">
+                    <Sparkles size={14} />
+                </button>
+            </div>
 
             <Handle type="source" position={Position.Bottom} className="w-2.5 h-2.5 bg-gray-300 border-2 border-white" />
-        </motion.div>
+        </div>
     );
 };
 

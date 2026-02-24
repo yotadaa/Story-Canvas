@@ -1,16 +1,29 @@
 import React, { useState } from 'react';
 import { ReactFlowProvider } from 'reactflow';
 import { useParams, Link } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import { ChevronLeft, Share2, Download } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
 import Canvas from '../components/Canvas';
 import Sidebar from '../components/Sidebar';
 import CharactersPanel from '../components/panels/CharactersPanel';
 import LocationsPanel from '../components/panels/LocationsPanel';
+import ChaptersPanel from '../components/panels/ChaptersPanel';
+import AISuggestionModal from '../components/modals/AISuggestionModal';
+import BubbleSettingsModal from '../components/modals/BubbleSettingsModal';
+import SettingsPanel from '../components/panels/SettingsPanel';
+import useStore from '../store/useStore';
+import { ChevronLeft, Download, Share2, UserIcon, LogOut } from 'lucide-react';
 
 const ProjectWorkspace = () => {
     const { projectId } = useParams();
-    const [activeTab, setActiveTab] = useState('canvas');
+    const { fetchProjectData, activeTab, setActiveTab, logout } = useStore();
+    const [showProfileMenu, setShowProfileMenu] = useState(false);
+    const [isHeaderHidden, setIsHeaderHidden] = useState(false);
+
+    React.useEffect(() => {
+        if (projectId) {
+            fetchProjectData(projectId);
+        }
+    }, [projectId, fetchProjectData]);
 
     const pageTransition = {
         initial: { opacity: 0, scale: 0.98 },
@@ -21,50 +34,186 @@ const ProjectWorkspace = () => {
 
     return (
         <motion.div
-            className="h-screen w-screen flex flex-col overflow-hidden bg-gray-50/30"
+            className="h-screen w-screen flex flex-col overflow-hidden bg-transparent relative"
             {...pageTransition}
         >
-            <header className="bg-white/60 backdrop-blur-xl px-6 py-4 shadow-[0_4px_30px_rgba(0,0,0,0.05)] z-50 flex justify-between items-center border-b border-white/50 relative">
-                <div className="flex items-center gap-4">
-                    <Link to="/" className="text-gray-400 hover:text-blue-600 transition-colors flex items-center justify-center p-1.5 rounded-full hover:bg-blue-50">
-                        <ChevronLeft size={20} />
-                    </Link>
-                    <div>
-                        <h1 className="text-xl font-bold text-gray-800 tracking-tight leading-none">
-                            Project #{projectId}
-                        </h1>
-                        <span className="text-xs text-gray-400 font-medium tracking-wide">Auto-saved just now</span>
-                    </div>
-                </div>
+            {/* Background Accents using Theme Accent Color */}
+            <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-theme-accent/10 blur-[120px] rounded-full pointer-events-none z-0" />
+            <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-theme-accent/5 blur-[120px] rounded-full pointer-events-none z-0" />
+            <AnimatePresence>
+                {!isHeaderHidden ? (
+                    <motion.header
+                        initial={{ y: -100, opacity: 0 }}
+                        animate={{ y: 0, opacity: 1 }}
+                        exit={{ y: -100, opacity: 0 }}
+                        className="bg-theme-sidebar backdrop-blur-xl px-6 py-2 shadow-[0_4px_30px_rgba(0,0,0,0.05)] z-50 flex justify-between items-center border-b border-white/20 relative shrink-0"
+                    >
+                        <div className="flex items-center gap-4">
+                            <Link to="/" className="text-gray-400 hover:text-blue-600 transition-colors flex items-center justify-center p-1.5 rounded-full hover:bg-blue-50">
+                                <ChevronLeft size={20} />
+                            </Link>
+                            <div>
+                                <h1 className="text-lg font-bold text-gray-800 tracking-tight leading-none">
+                                    Project #{projectId}
+                                </h1>
+                                <span className="text-[10px] text-gray-400 font-medium tracking-wide">Auto-saved just now</span>
+                            </div>
+                        </div>
 
-                <div className="flex gap-3">
-                    <motion.button
-                        whileHover={{ scale: 1.02 }}
-                        whileTap={{ scale: 0.98 }}
-                        className="text-gray-600 hover:text-gray-900 bg-gray-50 hover:bg-gray-100 px-4 py-2 rounded-xl text-sm font-medium transition-colors flex items-center gap-2"
-                    >
-                        <Share2 size={16} />
-                        Share
-                    </motion.button>
-                    <motion.button
-                        whileHover={{ scale: 1.02 }}
-                        whileTap={{ scale: 0.98 }}
-                        className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 rounded-xl shadow-sm text-sm font-medium transition-colors flex items-center gap-2"
-                    >
-                        <Download size={16} />
-                        Export
-                    </motion.button>
-                </div>
-            </header>
+                        <div className="flex gap-3 items-center">
+                            <motion.button
+                                whileHover={{ scale: 1.02 }}
+                                whileTap={{ scale: 0.98 }}
+                                className="text-theme-text-muted hover:text-theme-text bg-black/5 hover:bg-black/10 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors flex items-center gap-2"
+                            >
+                                <Share2 size={14} />
+                                Share
+                            </motion.button>
+                            <motion.button
+                                whileHover={{ scale: 1.02 }}
+                                whileTap={{ scale: 0.98 }}
+                                className="bg-theme-accent text-white px-4 py-1.5 rounded-lg shadow-sm text-xs font-semibold transition-colors flex items-center gap-2 hover:brightness-110"
+                            >
+                                <Download size={14} />
+                                Export
+                            </motion.button>
+
+                            <div className="relative">
+                                <motion.button
+                                    whileHover={{ scale: 1.02 }}
+                                    whileTap={{ scale: 0.98 }}
+                                    onClick={() => setShowProfileMenu(!showProfileMenu)}
+                                    className="w-8 h-8 bg-gray-50 hover:bg-gray-100 rounded-lg flex items-center justify-center text-gray-500 hover:text-gray-800 transition-colors border border-gray-100"
+                                >
+                                    <UserIcon size={16} />
+                                </motion.button>
+
+                                <AnimatePresence>
+                                    {showProfileMenu && (
+                                        <>
+                                            <div
+                                                className="fixed inset-0 z-10"
+                                                onClick={() => setShowProfileMenu(false)}
+                                            />
+                                            <motion.div
+                                                initial={{ opacity: 0, y: 10, scale: 0.95 }}
+                                                animate={{ opacity: 1, y: 0, scale: 1 }}
+                                                exit={{ opacity: 0, y: 10, scale: 0.95 }}
+                                                className="absolute right-0 mt-2 w-48 bg-white rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.12)] border border-gray-100 py-2 z-20 overflow-hidden"
+                                            >
+                                                <div className="px-4 py-2 border-b border-gray-50 mb-1">
+                                                    <p className="text-xs font-black text-gray-400 uppercase tracking-widest">Account</p>
+                                                </div>
+                                                <button
+                                                    onClick={logout}
+                                                    className="w-full text-left px-4 py-2.5 text-sm font-semibold text-rose-500 hover:bg-rose-50 flex items-center gap-3 transition-colors"
+                                                >
+                                                    <LogOut size={16} />
+                                                    Logout
+                                                </button>
+                                            </motion.div>
+                                        </>
+                                    )}
+                                </AnimatePresence>
+                            </div>
+
+                            <div className="h-6 w-px bg-gray-200 mx-1" />
+
+                            <button
+                                onClick={() => setIsHeaderHidden(true)}
+                                className="text-gray-400 hover:text-gray-600 p-1.5 hover:bg-gray-100 rounded-lg transition-all"
+                                title="Hide Header"
+                            >
+                                <motion.div animate={{ rotate: 180 }}>
+                                    <ChevronLeft size={18} className="rotate-90" />
+                                </motion.div>
+                            </button>
+                        </div>
+                    </motion.header>
+                ) : (
+                    <div className="fixed top-4 left-6 right-6 z-60 flex justify-between items-start pointer-events-none">
+                        <div className="flex items-center gap-3 pointer-events-auto">
+                            <motion.div
+                                initial={{ x: -100, opacity: 0 }}
+                                animate={{ x: 0, opacity: 1 }}
+                            >
+                                <Link
+                                    to="/"
+                                    className="w-10 h-10 bg-white/70 backdrop-blur-md rounded-xl shadow-lg border border-white/50 flex items-center justify-center text-gray-500 hover:text-blue-600 transition-all hover:scale-105"
+                                    title="Back to Projects"
+                                >
+                                    <ChevronLeft size={20} />
+                                </Link>
+                            </motion.div>
+                        </div>
+
+                        <div className="flex flex-col items-end gap-3 pointer-events-auto">
+                            <motion.div
+                                initial={{ y: -20, opacity: 0 }}
+                                animate={{ y: 0, opacity: 1 }}
+                            >
+                                <button
+                                    onClick={() => setIsHeaderHidden(false)}
+                                    className="h-10 px-4 bg-white/70 backdrop-blur-md rounded-xl shadow-lg border border-white/50 text-[10px] font-bold text-gray-400 hover:text-blue-500 transition-all hover:scale-105 flex items-center gap-2"
+                                >
+                                    <div className="w-1.5 h-1.5 bg-blue-400 rounded-full animate-pulse" />
+                                    SHOW MENU
+                                </button>
+                            </motion.div>
+
+                            <motion.div
+                                initial={{ x: 100, opacity: 0 }}
+                                animate={{ x: 0, opacity: 1 }}
+                                className="flex flex-col items-end gap-2"
+                            >
+                                <button
+                                    onClick={() => setShowProfileMenu(!showProfileMenu)}
+                                    className="w-10 h-10 bg-white/70 backdrop-blur-md rounded-xl shadow-lg border border-white/50 flex items-center justify-center text-gray-500 hover:text-gray-800 transition-all hover:scale-105 relative"
+                                >
+                                    <UserIcon size={20} />
+                                </button>
+
+                                <AnimatePresence>
+                                    {showProfileMenu && (
+                                        <motion.div
+                                            initial={{ opacity: 0, y: 10, scale: 0.95 }}
+                                            animate={{ opacity: 1, y: 0, scale: 1 }}
+                                            exit={{ opacity: 0, y: 10, scale: 0.95 }}
+                                            className="mt-2 w-48 bg-white rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.12)] border border-gray-100 py-2 overflow-hidden"
+                                        >
+                                            <div className="px-4 py-2 border-b border-gray-50 mb-1">
+                                                <p className="text-xs font-black text-gray-400 uppercase tracking-widest">Account</p>
+                                            </div>
+                                            <button
+                                                onClick={logout}
+                                                className="w-full text-left px-4 py-2.5 text-sm font-semibold text-rose-500 hover:bg-rose-50 flex items-center gap-3 transition-colors"
+                                            >
+                                                <LogOut size={16} />
+                                                Logout
+                                            </button>
+                                        </motion.div>
+                                    )}
+                                </AnimatePresence>
+                            </motion.div>
+                        </div>
+                    </div>
+                )}
+            </AnimatePresence>
 
             <div className="flex-1 w-full relative flex h-full overflow-hidden">
                 <Sidebar activeTab={activeTab} setActiveTab={setActiveTab} />
 
-                <main className="flex-1 w-full relative h-[calc(100vh-73px)]">
+                <main className={`flex-1 w-full relative h-[calc(100vh-${isHeaderHidden ? '0' : '53'}px)] transition-all duration-300`}>
                     {activeTab === 'canvas' && (
                         <ReactFlowProvider>
                             <Canvas />
                         </ReactFlowProvider>
+                    )}
+
+                    {activeTab === 'chapters' && (
+                        <div className="h-full overflow-hidden bg-white/40">
+                            <ChaptersPanel />
+                        </div>
                     )}
 
                     {activeTab === 'characters' && (
@@ -79,13 +228,22 @@ const ProjectWorkspace = () => {
                         </div>
                     )}
 
-                    {activeTab === 'settings' && (
-                        <div className="p-8 h-full overflow-auto bg-white/40">
-                            <h2 className="text-2xl font-bold text-gray-800 mb-6">Project Settings</h2>
+                    {activeTab === 'global_settings' && (
+                        <div className="h-full overflow-hidden bg-white/40">
+                            <SettingsPanel mode="global" />
+                        </div>
+                    )}
+
+                    {activeTab === 'project_settings' && (
+                        <div className="h-full overflow-hidden bg-white/40">
+                            <SettingsPanel mode="project" />
                         </div>
                     )}
                 </main>
             </div>
+
+            <AISuggestionModal /> {/* Added AISuggestionModal */}
+            <BubbleSettingsModal />
         </motion.div>
     );
 };

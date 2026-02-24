@@ -1,22 +1,35 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { LayoutDashboard, Users, MapPin, Settings, ChevronLeft, ChevronRight } from 'lucide-react';
+import {
+    LayoutDashboard,
+    BookOpen,
+    Users,
+    MapPin,
+    Settings,
+    ChevronLeft,
+    ChevronRight,
+    Palette
+} from 'lucide-react';
+import useStore from '../store/useStore';
 
-const Sidebar = ({ activeTab, setActiveTab }) => {
+const Sidebar = () => {
+    const { activeTab, setActiveTab } = useStore();
     const [isExpanded, setIsExpanded] = useState(false);
 
     const navItems = [
         { id: 'canvas', label: 'Story Canvas', icon: LayoutDashboard },
+        { id: 'chapters', label: 'Chapters', icon: BookOpen },
         { id: 'characters', label: 'Characters', icon: Users },
         { id: 'locations', label: 'Locations', icon: MapPin },
-        { id: 'settings', label: 'Project Settings', icon: Settings },
+        { id: 'global_settings', label: 'Global Settings', icon: Palette },
+        { id: 'project_settings', label: 'Project Settings', icon: Settings },
     ];
 
     return (
         <motion.aside
             initial={{ width: 64 }}
             animate={{ width: isExpanded ? 240 : 64 }}
-            className="h-full bg-white/60 backdrop-blur-xl border-r border-white/50 shadow-[4px_0_24px_rgba(0,0,0,0.02)] relative flex flex-col z-40 transition-all duration-300"
+            className="h-full bg-theme-sidebar backdrop-blur-xl border-r border-white/20 shadow-[4px_0_24px_rgba(0,0,0,0.02)] relative flex flex-col z-40 transition-all duration-300"
             onMouseEnter={() => setIsExpanded(true)}
             onMouseLeave={() => setIsExpanded(false)}
         >
@@ -30,10 +43,10 @@ const Sidebar = ({ activeTab, setActiveTab }) => {
                             key={item.id}
                             onClick={() => setActiveTab(item.id)}
                             className={`flex items-center gap-4 px-3 py-3 rounded-xl transition-all relative group
-                                ${isActive ? 'bg-blue-50 text-blue-600 shadow-sm' : 'hover:bg-gray-50/80 text-gray-600 hover:text-gray-900'}
+                                ${isActive ? 'bg-theme-accent/10 text-theme-accent shadow-sm' : 'hover:bg-black/5 text-theme-text-muted hover:text-theme-text'}
                             `}
                         >
-                            <Icon size={20} className={`shrink-0 ${isActive ? 'text-blue-600' : 'text-gray-400 group-hover:text-gray-600'}`} />
+                            <Icon size={20} className={`shrink-0 ${isActive ? 'text-theme-accent' : 'text-theme-text-muted group-hover:text-theme-text'}`} />
 
                             <AnimatePresence>
                                 {isExpanded && (
@@ -52,7 +65,7 @@ const Sidebar = ({ activeTab, setActiveTab }) => {
                             {isActive && (
                                 <motion.div
                                     layoutId="sidebar-active"
-                                    className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-8 bg-blue-500 rounded-r-full"
+                                    className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-8 bg-theme-accent rounded-r-full"
                                 />
                             )}
                         </button>

@@ -1,14 +1,15 @@
-import React, { useCallback } from 'react';
+import React, { useCallback, useState, useEffect } from 'react';
 import ReactFlow, {
     Background,
     Controls,
     MiniMap,
     Panel,
-    addEdge,
     applyNodeChanges,
     applyEdgeChanges,
+    useReactFlow,
 } from 'reactflow';
 import useStore from '../store/useStore';
+import CustomSelect from './ui/CustomSelect';
 import NarrationNode from './nodes/NarrationNode';
 import DialogueNode from './nodes/DialogueNode';
 import ActionNode from './nodes/ActionNode';
@@ -16,7 +17,11 @@ import PlaceNode from './nodes/PlaceNode';
 import CharacterNode from './nodes/CharacterNode';
 import EmotionNode from './nodes/EmotionNode';
 import DecisionNode from './nodes/DecisionNode';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
+import { useParams } from 'react-router-dom';
+import { ChevronRight, ChevronLeft, Plus } from 'lucide-react';
+
+const getRandomOffset = () => Math.floor(Math.random() * 20);
 
 // Map our custom node types
 const nodeTypes = {
@@ -30,74 +35,225 @@ const nodeTypes = {
 };
 
 const Canvas = () => {
-    const { nodes, edges, onNodesChange, onEdgesChange, setEdges, addNode } = useStore();
+    const { projectId } = useParams();
+    const {
+        nodes: allNodes,
+        edges: allEdges,
+        chapters,
+        currentChapterId,
+        setCurrentChapterId,
+        setActiveTab,
+        onNodesChange,
+        onEdgesChange,
+        removeNode,
+        removeEdge,
+        viewport: savedViewport,
+        updateViewport
+    } = useStore();
+
+    const [isNavCollapsed, setIsNavCollapsed] = useState(false);
+
+    // Filter nodes and edges by the current chapter
+    const nodes = React.useMemo(() =>
+        allNodes.filter(n => n.data.chapter_id === currentChapterId),
+        [allNodes, currentChapterId]);
+
+    const edges = React.useMemo(() =>
+        allEdges.filter(e => {
+            const sourceNode = allNodes.find(n => n.id === e.source);
+            const targetNode = allNodes.find(n => n.id === e.target);
+            return sourceNode?.data.chapter_id === currentChapterId && targetNode?.data.chapter_id === currentChapterId;
+        }),
+        [allEdges, allNodes, currentChapterId]);
 
     const handleNodesChange = useCallback(
-        (changes) => onNodesChange(applyNodeChanges(changes, nodes)),
-        [nodes, onNodesChange]
+        (changes) => onNodesChange(applyNodeChanges(changes, allNodes)),
+        [allNodes, onNodesChange]
+    );
+
+    const onNodeDragStop = useCallback(
+        (event, node) => {
+            useStore.getState().syncNodePosition(node.id, node.position);
+        },
+        []
     );
 
     const handleEdgesChange = useCallback(
-        (changes) => onEdgesChange(applyEdgeChanges(changes, edges)),
-        [edges, onEdgesChange]
+        (changes) => onEdgesChange(applyEdgeChanges(changes, allEdges)),
+        [allEdges, onEdgesChange]
     );
 
     const handleConnect = useCallback(
-        (connection) => setEdges((eds) => addEdge(connection, eds)),
-        [setEdges]
+        (connection) => {
+            useStore.getState().addEdge(projectId, connection);
+        },
+        [projectId]
     );
 
+    const { screenToFlowPosition, setViewport } = useReactFlow();
+
+    useEffect(() => {
+        if (savedViewport) {
+            setViewport(savedViewport, { duration: 800 });
+        }
+    }, [setViewport, savedViewport]);
+
+    const onMoveEnd = useCallback((event, viewport) => {
+        updateViewport(projectId, viewport);
+    }, [projectId, updateViewport]);
+
     const handleAddNode = (type) => {
-        const newNode = {
-            id: `node_${Date.now()}`,
+        if (!currentChapterId) return;
+
+        // Get the center of the screen
+        const screenCenterX = window.innerWidth / 2;
+        const screenCenterY = window.innerHeight / 2;
+
+        // Project screen coordinates to flow coordinates
+        const flowPos = screenToFlowPosition({ x: screenCenterX, y: screenCenterY });
+
+        const randomOffsetX = getRandomOffset();
+        const randomOffsetY = getRandomOffset();
+
+        const newNodeData = {
             type,
-            position: { x: window.innerWidth / 2 - 100 + (Math.random() * 50), y: window.innerHeight / 2 - 100 + (Math.random() * 50) },
-            data: { label: type.charAt(0).toUpperCase() + type.slice(1), content: '' }
+            position: {
+                x: flowPos.x - 140 + randomOffsetX,
+                y: flowPos.y - 100 + randomOffsetY
+            },
+            width: 280,
+            height: 200,
+            data: {
+                label: type.charAt(0).toUpperCase() + type.slice(1),
+                content: '',
+                chapter_id: currentChapterId
+            }
         };
-        addNode(newNode);
+        useStore.getState().addNode(projectId, newNodeData);
     };
 
     const bubbleTypes = [
-        { type: 'narration', label: 'Narration', color: 'blue' },
-        { type: 'dialogue', label: 'Dialogue', color: 'fuchsia' },
-        { type: 'action', label: 'Action', color: 'rose' },
-        { type: 'place', label: 'Place', color: 'emerald' },
-        { type: 'character', label: 'Character', color: 'indigo' },
-        { type: 'emotion', label: 'Emotion', color: 'orange' },
-        { type: 'decision', label: 'Decision', color: 'amber' },
+        { type: 'narration', label: 'Narration', color: '#3B82F6', bgColor: 'bg-blue-500' },
+        { type: 'dialogue', label: 'Dialogue', color: '#D946EF', bgColor: 'bg-fuchsia-500' },
+        { type: 'action', label: 'Action', color: '#F43F5E', bgColor: 'bg-rose-500' },
+        { type: 'place', label: 'Place', color: '#10B981', bgColor: 'bg-emerald-500' },
+        { type: 'character', label: 'Character', color: '#6366F1', bgColor: 'bg-indigo-500' },
+        { type: 'emotion', label: 'Emotion', color: '#F97316', bgColor: 'bg-orange-500' },
+        { type: 'decision', label: 'Decision', color: '#F59E0B', bgColor: 'bg-amber-500' },
     ];
 
+    const chapterOptions = chapters.map(c => ({ value: c.id, label: c.title }));
+
+    if (chapters.length === 0) {
+        return (
+            <div className="w-full h-full flex flex-col items-center justify-center bg-gray-50/50 p-8 text-center">
+                <div className="bg-white/80 backdrop-blur-xl p-10 rounded-[2.5rem] shadow-[0_20px_50px_rgba(0,0,0,0.05)] border border-white max-w-md">
+                    <div className="w-20 h-20 bg-blue-50 rounded-3xl flex items-center justify-center text-blue-600 mb-6 mx-auto">
+                        <svg className="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"></path></svg>
+                    </div>
+                    <h2 className="text-2xl font-black text-gray-800 mb-3 tracking-tight">Belum ada Chapter</h2>
+                    <p className="text-gray-500 font-medium mb-8 leading-relaxed">Story Canvas memerlukan chapter agar Anda bisa mulai menulis. Silakan buat chapter pertama Anda.</p>
+                    <button
+                        onClick={() => setActiveTab('chapters')}
+                        className="w-full py-4 bg-blue-600 hover:bg-blue-700 text-white rounded-2xl font-bold transition-all shadow-lg shadow-blue-200"
+                    >
+                        Buka Manajemen Chapter
+                    </button>
+                </div>
+            </div>
+        );
+    }
+
     return (
-        <div className="w-full h-full bg-gray-50/50">
+        <div className="w-full h-full bg-gray-50/50 relative">
             <ReactFlow
                 nodes={nodes}
                 edges={edges}
                 onNodesChange={handleNodesChange}
                 onEdgesChange={handleEdgesChange}
+                onNodeDragStop={onNodeDragStop}
+                onNodesDelete={(deletedNodes) => deletedNodes.forEach(n => removeNode(n.id))}
+                onEdgesDelete={(deletedEdges) => deletedEdges.forEach(e => removeEdge(e.id))}
                 onConnect={handleConnect}
                 nodeTypes={nodeTypes}
-                fitView
+                deleteKeyCode={['Delete', 'Backspace']}
+                onMoveEnd={onMoveEnd}
             >
                 <Background gap={12} size={1} />
                 <Controls />
                 <MiniMap />
 
+                {/* Chapter Switcher Panel */}
+                <Panel position="top-center" className="mt-4">
+                    <div className="bg-white/70 backdrop-blur-xl px-4 py-2 rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.08)] border border-white/40 flex items-center gap-3">
+                        <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest pl-1">Current Chapter</span>
+                        <div className="h-4 w-px bg-gray-200 mx-1" />
+
+                        <CustomSelect
+                            value={currentChapterId || ''}
+                            onChange={(e) => setCurrentChapterId(parseInt(e.target.value))}
+                            options={chapterOptions}
+                            labelStyle={{ fontSize: '14px', fontWeight: 'bold', color: '#1F2937' }}
+                        />
+                    </div>
+                </Panel>
+
                 <Panel position="bottom-center" className="mb-6">
                     <motion.div
+                        layout
                         initial={{ y: 20, opacity: 0 }}
                         animate={{ y: 0, opacity: 1 }}
-                        className="bg-white/70 backdrop-blur-xl px-4 py-3 rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.12)] border border-white/40 flex gap-2 items-center overflow-x-auto max-w-full"
+                        className="bg-white/70 backdrop-blur-xl rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.12)] border border-white/40 flex items-center overflow-hidden transition-all duration-300"
                     >
-                        <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider mr-2">Add</span>
-                        {bubbleTypes.map(t => (
+                        <div className="flex items-center p-3 gap-2 overflow-x-auto max-w-full relative">
+                            <AnimatePresence mode="wait">
+                                {!isNavCollapsed ? (
+                                    <motion.div
+                                        key="expanded"
+                                        initial={{ width: 0, opacity: 0 }}
+                                        animate={{ width: 'auto', opacity: 1 }}
+                                        exit={{ width: 0, opacity: 0 }}
+                                        className="flex items-center gap-2"
+                                    >
+                                        <span className="text-[10px] font-bold text-gray-400 uppercase tracking-[0.2em] mr-2 ml-1">Tools</span>
+                                        <div className="h-4 w-px bg-gray-200 mx-2" />
+                                        {bubbleTypes.map(t => (
+                                            <button
+                                                key={t.type}
+                                                onClick={() => handleAddNode(t.type)}
+                                                className="px-3 py-1.5 rounded-lg text-sm font-semibold transition-all hover:bg-white/80 text-gray-700 whitespace-nowrap border border-gray-100/50 flex items-center gap-2 group/btn focus:outline-none focus:ring-0"
+                                            >
+                                                <span className={`w-2 h-2 rounded-full ${t.bgColor} shadow-[0_0_8px_rgba(0,0,0,0.1)] group-hover/btn:scale-125 transition-transform`} />
+                                                {t.label}
+                                            </button>
+                                        ))}
+                                    </motion.div>
+                                ) : (
+                                    <motion.div
+                                        key="collapsed"
+                                        initial={{ width: 0, opacity: 0 }}
+                                        animate={{ width: 'auto', opacity: 1 }}
+                                        exit={{ width: 0, opacity: 0 }}
+                                        className="flex items-center pr-2"
+                                    >
+                                        <button
+                                            onClick={() => setIsNavCollapsed(false)}
+                                            className="p-2 bg-blue-500 text-white rounded-xl shadow-lg shadow-blue-200 hover:bg-blue-600 transition-all flex items-center gap-2"
+                                        >
+                                            <Plus size={18} />
+                                            <span className="text-xs font-bold pr-1">Add Bubble</span>
+                                        </button>
+                                    </motion.div>
+                                )}
+                            </AnimatePresence>
+
                             <button
-                                key={t.type}
-                                onClick={() => handleAddNode(t.type)}
-                                className="px-3 py-1.5 rounded-lg text-sm font-medium transition-colors hover:bg-white/80 text-gray-700 whitespace-nowrap shadow-sm border border-gray-100/50"
+                                onClick={() => setIsNavCollapsed(!isNavCollapsed)}
+                                className={`p-1.5 rounded-lg border border-gray-100 bg-gray-50/50 hover:bg-white text-gray-400 hover:text-gray-600 transition-all ml-1`}
                             >
-                                {t.label}
+                                {isNavCollapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
                             </button>
-                        ))}
+                        </div>
                     </motion.div>
                 </Panel>
             </ReactFlow>

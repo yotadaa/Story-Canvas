@@ -90,6 +90,12 @@ def delete_node(
 
     verify_project_ownership(node.project_id, current_user, db)
 
+    # Delete connected edges first to avoid foreign key constraint violations
+    db.query(models.StoryEdge).filter(
+        (models.StoryEdge.from_node_id == node_id)
+        | (models.StoryEdge.to_node_id == node_id)
+    ).delete(synchronize_session=False)
+
     db.delete(node)
     db.commit()
     return None

@@ -1,5 +1,5 @@
 from pydantic import BaseModel, EmailStr
-from typing import Optional
+from typing import Optional, Dict, Any
 
 
 class UserCreate(BaseModel):
@@ -12,9 +12,15 @@ class UserResponse(BaseModel):
     id: int
     name: str
     email: EmailStr
+    theme_config: Optional[Dict[str, Any]] = None
 
     class Config:
         from_attributes = True
+
+
+class UserUpdate(BaseModel):
+    name: Optional[str] = None
+    theme_config: Optional[Dict[str, Any]] = None
 
 
 class Token(BaseModel):
@@ -29,12 +35,35 @@ class TokenData(BaseModel):
 class ProjectCreate(BaseModel):
     title: str
     description: Optional[str] = None
+    default_font_size: Optional[int] = 14
+    default_font_family: Optional[str] = "Inter"
+    theme_config: Optional[Dict[str, Any]] = {
+        "template": "light",
+        "accent_color": "#2563eb",
+        "card_color": "#ffffff",
+        "glassmorphism": True,
+        "blur_amount": 10,
+    }
+    last_viewport: Optional[Dict[str, Any]] = None
+
+
+class ProjectUpdate(BaseModel):
+    title: Optional[str] = None
+    description: Optional[str] = None
+    default_font_size: Optional[int] = None
+    default_font_family: Optional[str] = None
+    theme_config: Optional[Dict[str, Any]] = None
+    last_viewport: Optional[Dict[str, Any]] = None
 
 
 class ProjectResponse(BaseModel):
     id: int
     title: str
-    description: Optional[str]
+    description: Optional[str] = None
+    default_font_size: Optional[int] = 14
+    default_font_family: Optional[str] = "Inter"
+    theme_config: Optional[Dict[str, Any]] = None
+    last_viewport: Optional[Dict[str, Any]] = None
     user_id: int
 
     class Config:
@@ -47,35 +76,71 @@ from typing import Dict, Any
 
 class StoryNodeCreate(BaseModel):
     project_id: int
+    chapter_id: Optional[int] = None
     type: NodeType = NodeType.narration
     title: Optional[str] = None
     content: Optional[str] = None
     pos_x: float = 0.0
     pos_y: float = 0.0
+    width: float = 280.0
+    height: Optional[float] = None
     color: Optional[str] = None
+    font_size: Optional[int] = None
+    font_family: Optional[str] = None
     metadata_json: Optional[Dict[str, Any]] = None
 
 
 class StoryNodeUpdate(BaseModel):
+    chapter_id: Optional[int] = None
     type: Optional[NodeType] = None
     title: Optional[str] = None
     content: Optional[str] = None
     pos_x: Optional[float] = None
     pos_y: Optional[float] = None
+    width: Optional[float] = None
+    height: Optional[float] = None
     color: Optional[str] = None
+    font_size: Optional[int] = None
+    font_family: Optional[str] = None
     metadata_json: Optional[Dict[str, Any]] = None
 
 
 class StoryNodeResponse(BaseModel):
     id: int
     project_id: int
+    chapter_id: Optional[int]
     type: NodeType
     title: Optional[str]
     content: Optional[str]
     pos_x: float
     pos_y: float
-    color: Optional[str]
+    width: float
+    height: Optional[float] = None
+    color: Optional[str] = None
+    font_size: Optional[int] = 14
+    font_family: Optional[str] = "Inter"
     metadata_json: Optional[Dict[str, Any]]
+
+    class Config:
+        from_attributes = True
+
+
+class ChapterCreate(BaseModel):
+    project_id: int
+    title: str = "Untitled Chapter"
+    order_index: int = 0
+
+
+class ChapterUpdate(BaseModel):
+    title: Optional[str] = None
+    order_index: Optional[int] = None
+
+
+class ChapterResponse(BaseModel):
+    id: int
+    project_id: int
+    title: str
+    order_index: int
 
     class Config:
         from_attributes = True
@@ -104,3 +169,72 @@ class StoryEdgeResponse(BaseModel):
 
     class Config:
         from_attributes = True
+
+
+class CharacterCreate(BaseModel):
+    project_id: int
+    name: str
+    description: Optional[str] = None
+    personality_json: Optional[Dict[str, Any]] = None
+    speaking_style: Optional[str] = None
+    color: Optional[str] = None
+
+
+class CharacterUpdate(BaseModel):
+    name: Optional[str] = None
+    description: Optional[str] = None
+    personality_json: Optional[Dict[str, Any]] = None
+    speaking_style: Optional[str] = None
+    color: Optional[str] = None
+
+
+class CharacterResponse(BaseModel):
+    id: int
+    project_id: int
+    name: str
+    description: Optional[str] = None
+    personality_json: Optional[Dict[str, Any]] = None
+    speaking_style: Optional[str] = None
+    color: Optional[str] = None
+
+    class Config:
+        from_attributes = True
+
+
+class LocationCreate(BaseModel):
+    project_id: int
+    name: str
+    climate: Optional[str] = None
+    description: Optional[str] = None
+    importance: Optional[str] = None
+    color: Optional[str] = None
+
+
+class LocationUpdate(BaseModel):
+    name: Optional[str] = None
+    climate: Optional[str] = None
+    description: Optional[str] = None
+    importance: Optional[str] = None
+    color: Optional[str] = None
+
+
+class LocationResponse(BaseModel):
+    id: int
+    project_id: int
+    name: str
+    climate: Optional[str] = None
+    description: Optional[str] = None
+    importance: Optional[str] = None
+    color: Optional[str] = None
+
+    class Config:
+        from_attributes = True
+
+
+class AIEnhanceResponse(BaseModel):
+    original: str
+    enhanced: str
+
+
+class AISuggestResponse(BaseModel):
+    options: list[str]

@@ -328,6 +328,13 @@ const Dashboard = () => {
                             exit={{ opacity: 0, scale: 0.96, y: 20 }}
                             className="relative z-10 w-full max-w-3xl h-[85vh] bg-white/90 backdrop-blur-[32px] rounded-[2rem] shadow-[0_24px_60px_rgba(0,0,0,0.18)] border border-white/50 overflow-hidden theme-panel"
                         >
+                            <button
+                                onClick={() => setShowGeneralSettings(false)}
+                                className="absolute top-4 right-4 z-20 h-9 w-9 rounded-xl bg-white/80 border border-white/60 text-gray-500 hover:text-gray-800 shadow-sm hover:bg-white transition-colors"
+                                title="Close"
+                            >
+                                ×
+                            </button>
                             <SettingsPanel mode="global" />
                         </motion.div>
                     </div>

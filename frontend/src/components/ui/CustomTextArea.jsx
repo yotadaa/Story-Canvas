@@ -74,6 +74,16 @@ const CustomTextArea = ({
     const [scrollTop, setScrollTop] = useState(0);
     const textareaRef = useRef(null);
 
+    const syncAutoHeight = (textarea) => {
+        if (!textarea || !autoResize) return;
+        textarea.style.height = 'auto';
+        textarea.style.height = `${textarea.scrollHeight}px`;
+    };
+
+    useEffect(() => {
+        syncAutoHeight(textareaRef.current);
+    }, [value, autoResize]);
+
     const mentionSources = useMemo(() => {
         const items = [];
         characters.forEach((c) => {
@@ -276,12 +286,3 @@ const CustomTextArea = ({
 };
 
 export default CustomTextArea;
-    const syncAutoHeight = (textarea) => {
-        if (!textarea || !autoResize) return;
-        textarea.style.height = 'auto';
-        textarea.style.height = `${textarea.scrollHeight}px`;
-    };
-
-    useEffect(() => {
-        syncAutoHeight(textareaRef.current);
-    }, [value, autoResize]);

@@ -7,6 +7,7 @@ import ReactFlow, {
     applyNodeChanges,
     applyEdgeChanges,
     useReactFlow,
+    useStore as useReactFlowStore,
 } from 'reactflow';
 import useStore from '../store/useStore';
 import CustomSelect from './ui/CustomSelect';
@@ -27,6 +28,43 @@ const DEFAULT_NODE_HEIGHT = 200;
 const MIN_NODE_WIDTH = 200;
 const MIN_NODE_HEIGHT = 150;
 const SNAP_THRESHOLD = 8;
+
+const GuidelineLayer = ({ guides }) => {
+    const [x, y, zoom] = useReactFlowStore((state) => state.transform);
+
+    if (guides.x === null && guides.y === null) return null;
+
+    return (
+        <div className="absolute inset-0 pointer-events-none z-40">
+            <svg className="w-full h-full">
+                <g transform={`translate(${x}, ${y}) scale(${zoom})`}>
+                    {guides.x !== null && (
+                        <line
+                            x1={guides.x}
+                            y1={-10000}
+                            x2={guides.x}
+                            y2={10000}
+                            stroke="rgba(37, 99, 235, 0.65)"
+                            strokeWidth="1"
+                            strokeDasharray="6 6"
+                        />
+                    )}
+                    {guides.y !== null && (
+                        <line
+                            x1={-10000}
+                            y1={guides.y}
+                            x2={10000}
+                            y2={guides.y}
+                            stroke="rgba(37, 99, 235, 0.65)"
+                            strokeWidth="1"
+                            strokeDasharray="6 6"
+                        />
+                    )}
+                </g>
+            </svg>
+        </div>
+    );
+};
 
 // Map our custom node types
 const nodeTypes = {
@@ -59,6 +97,7 @@ const Canvas = () => {
 
     const [isNavCollapsed, setIsNavCollapsed] = useState(false);
     const [isShiftPressed, setIsShiftPressed] = useState(false);
+    const [guides, setGuides] = useState({ x: null, y: null });
     const keyStateRef = useRef({ shift: false, ctrl: false, meta: false });
     const dragStateRef = useRef({ nodeId: null, origin: null, lockedAxis: null });
 
@@ -93,11 +132,11 @@ const Canvas = () => {
 
     const findSnappedPosition = useCallback((nodeId, proposedPosition, axisLock = null) => {
         const currentNode = allNodes.find(n => n.id === nodeId);
-        if (!currentNode) return proposedPosition;
+        if (!currentNode) return { position: proposedPosition, guides: { x: null, y: null } };
 
         const dragBounds = getNodeBounds(currentNode, proposedPosition);
-        let bestX = { delta: 0, distance: Infinity };
-        let bestY = { delta: 0, distance: Infinity };
+        let bestX = { delta: 0, distance: Infinity, target: null };
+        let bestY = { delta: 0, distance: Infinity, target: null };
 
         for (const other of nodes) {
             if (other.id === nodeId) continue;
@@ -120,7 +159,7 @@ const Canvas = () => {
                     const delta = target - source;
                     const distance = Math.abs(delta);
                     if (distance <= SNAP_THRESHOLD && distance < bestX.distance) {
-                        bestX = { delta, distance };
+                        bestX = { delta, distance, target };
                     }
                 });
             });
@@ -142,25 +181,32 @@ const Canvas = () => {
                     const delta = target - source;
                     const distance = Math.abs(delta);
                     if (distance <= SNAP_THRESHOLD && distance < bestY.distance) {
-                        bestY = { delta, distance };
+                        bestY = { delta, distance, target };
                     }
                 });
             });
         }
 
         const snapped = { ...proposedPosition };
+        const guideLines = { x: null, y: null };
         if (axisLock !== 'y') {
-            snapped.x += bestX.distance !== Infinity ? bestX.delta : 0;
+            if (bestX.distance !== Infinity) {
+                snapped.x += bestX.delta;
+                guideLines.x = bestX.target;
+            }
         }
         if (axisLock !== 'x') {
-            snapped.y += bestY.distance !== Infinity ? bestY.delta : 0;
+            if (bestY.distance !== Infinity) {
+                snapped.y += bestY.delta;
+                guideLines.y = bestY.target;
+            }
         }
-        return snapped;
+        return { position: snapped, guides: guideLines };
     }, [allNodes, getNodeBounds, nodes]);
 
     const findResizeSnap = useCallback((nodeId, proposedPosition, proposedDimensions) => {
         const currentNode = allNodes.find(n => n.id === nodeId);
-        if (!currentNode) return { position: proposedPosition, dimensions: proposedDimensions };
+        if (!currentNode) return { position: proposedPosition, dimensions: proposedDimensions, guides: { x: null, y: null } };
 
         const nextPosition = { ...proposedPosition };
         const nextDimensions = {
@@ -169,8 +215,8 @@ const Canvas = () => {
         };
 
         const resizeBounds = getNodeBounds(currentNode, nextPosition, nextDimensions);
-        let bestX = { delta: 0, distance: Infinity, type: null };
-        let bestY = { delta: 0, distance: Infinity, type: null };
+        let bestX = { delta: 0, distance: Infinity, type: null, target: null };
+        let bestY = { delta: 0, distance: Infinity, type: null, target: null };
 
         for (const other of nodes) {
             if (other.id === nodeId) continue;
@@ -196,7 +242,7 @@ const Canvas = () => {
                 const delta = target.value - source;
                 const distance = Math.abs(delta);
                 if (distance <= SNAP_THRESHOLD && distance < bestX.distance) {
-                    bestX = { delta, distance, type: target.type };
+                    bestX = { delta, distance, type: target.type, target: target.value };
                 }
             });
 
@@ -209,11 +255,12 @@ const Canvas = () => {
                 const delta = target.value - source;
                 const distance = Math.abs(delta);
                 if (distance <= SNAP_THRESHOLD && distance < bestY.distance) {
-                    bestY = { delta, distance, type: target.type };
+                    bestY = { delta, distance, type: target.type, target: target.value };
                 }
             });
         }
 
+        const guideLines = { x: null, y: null };
         if (bestX.distance !== Infinity) {
             if (bestX.type === 'left') {
                 nextPosition.x += bestX.delta;
@@ -223,6 +270,7 @@ const Canvas = () => {
             } else {
                 nextPosition.x += bestX.delta;
             }
+            guideLines.x = bestX.target;
         }
 
         if (bestY.distance !== Infinity) {
@@ -234,13 +282,15 @@ const Canvas = () => {
             } else {
                 nextPosition.y += bestY.delta;
             }
+            guideLines.y = bestY.target;
         }
 
-        return { position: nextPosition, dimensions: nextDimensions };
+        return { position: nextPosition, dimensions: nextDimensions, guides: guideLines };
     }, [allNodes, getNodeBounds, nodes]);
 
     const handleNodesChange = useCallback(
         (changes) => {
+            let nextGuides = { x: null, y: null };
             const adjusted = changes.map(change => {
                 if (change.type !== 'position' || !change.dragging) return change;
 
@@ -268,7 +318,9 @@ const Canvas = () => {
                 }
 
                 if (!(keyState.ctrl || keyState.meta)) {
-                    nextPos = findSnappedPosition(change.id, nextPos, dragState.lockedAxis);
+                    const snapped = findSnappedPosition(change.id, nextPos, dragState.lockedAxis);
+                    nextPos = snapped.position;
+                    nextGuides = snapped.guides;
                 }
 
                 return { ...change, position: nextPos };
@@ -290,6 +342,7 @@ const Canvas = () => {
                 };
 
                 const snapped = findResizeSnap(change.id, basePosition, baseDimensions);
+                nextGuides = snapped.guides;
 
                 return {
                     ...change,
@@ -298,6 +351,7 @@ const Canvas = () => {
                 };
             });
 
+            setGuides(nextGuides);
             onNodesChange(applyNodeChanges(adjustedWithResize, allNodes));
         },
         [allNodes, findResizeSnap, findSnappedPosition, onNodesChange]
@@ -307,6 +361,7 @@ const Canvas = () => {
         (event, node) => {
             useStore.getState().syncNodePosition(node.id, node.position);
             dragStateRef.current = { nodeId: null, origin: null, lockedAxis: null };
+            setGuides({ x: null, y: null });
         },
         []
     );
@@ -362,6 +417,7 @@ const Canvas = () => {
             keyStateRef.current = { shift: false, ctrl: false, meta: false };
             dragStateRef.current.lockedAxis = null;
             setIsShiftPressed(false);
+            setGuides({ x: null, y: null });
         };
 
         window.addEventListener('keydown', handleKeyDown);
@@ -461,6 +517,7 @@ const Canvas = () => {
                 deleteKeyCode={['Delete', 'Backspace']}
                 onMoveEnd={onMoveEnd}
             >
+                <GuidelineLayer guides={guides} />
                 <Background gap={12} size={1} />
                 <Controls />
                 <MiniMap />

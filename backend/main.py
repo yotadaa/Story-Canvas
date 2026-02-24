@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, APIRouter
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
@@ -63,14 +63,18 @@ def health_check():
     return {"status": "ok"}
 
 
-app.include_router(users.router)
-app.include_router(projects.router)
-app.include_router(nodes.router)
-app.include_router(edges.router)
-app.include_router(characters.router)
-app.include_router(locations.router)
-app.include_router(ai.router)
-app.include_router(chapters.router)
+api_router = APIRouter(prefix="/api")
+
+api_router.include_router(users.router)
+api_router.include_router(projects.router)
+api_router.include_router(nodes.router)
+api_router.include_router(edges.router)
+api_router.include_router(characters.router)
+api_router.include_router(locations.router)
+api_router.include_router(ai.router)
+api_router.include_router(chapters.router)
+
+app.include_router(api_router)
 
 
 # Catch-all route to serve the React index.html for client-side routing or direct assets

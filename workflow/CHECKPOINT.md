@@ -31,7 +31,15 @@ Dokumen ini melacak status pengerjaan keseluruhan proyek **Interactive Writing A
 ## ⏳ Fase 4-5: Integrasi & UI/UX Polish (Sedang Berjalan / Segera)
 
 ### 4. Frontend Improvement & Integration
-- [ ] **[Teknis / Opsional]** Migrasi sistem build Frontend dari Create-React-App ke **Vite** untuk performa kompilasi & HMR yang jauh lebih optimal (Rekomendasi `FRAMEWORK.md`).
+- [x] **[Teknis / Opsional]** Migrasi sistem build Frontend dari Create-React-App ke **Vite** untuk performa kompilasi & HMR yang jauh lebih optimal (Rekomendasi `FRAMEWORK.md`).
+- [x] Evaluasi Canvas UX (Review Feedback):
+  - [x] Fitur tambah Project Baru di Dashboard UI (header/panel with action button is wired in the static dashboard view).
+  - [x] Latar belakang corak Canvas (React Flow uses the `Background` grid and global CSS applies the #FAFAFA → #F4F6F8 gradient noted in `workflow/workflow_summary/ui_behavior.md`).
+  - [x] Fitur ketik teks dinamis langsung di dalam Bubble (node).
+  - [x] Manajemen node di kanvas (Tambah via Panel Bawah, Edit via Textarea, Hapus via tombol X).
+  - [x] Penambahan tipe bubble: Narration, Dialogue, Action, Place/Setting, Character, Emotion, Decision/Branch.
+  - [x] Assign Character ke bubble.
+  - [x] Shortcut "Follow-up Bubble" untuk membuat bubble baru terkoneksi setelah titik saat ini.
 - [ ] Menyambungkan Axios/HTTP Client di Frontend ke Endpoint FastAPI Backend.
 - [ ] Implementasi fitur Autentikasi (Login/Register UI) dan proteksi route di frontend.
 - [ ] Integrasi Dashboard API (menampilkan, membuat, menghapus project dari database nyata).
@@ -39,14 +47,26 @@ Dokumen ini melacak status pengerjaan keseluruhan proyek **Interactive Writing A
   - Load Nodes & Edges dari backend ketika masuk halaman Canvas.
   - Auto-save posisi (*drag movement*) dan modifikasi konten `Story Nodes` ke database.
   - CRUD Graph Edges (membuat garis sambung antar bubble).
+- [ ] File Management (Berdasarkan `IDEA.md`):
+  - [ ] Backend API untuk upload/list/delete file di `project_files`.
+  - [ ] UI file list + upload panel pada workspace.
+  - [ ] Attach file ke node (node_attachments).
+  - [ ] Mention system `@file` (popup list, insert reference).
+  - [ ] Proses file dasar (extract text) sebelum RAG.
 
 ### 5. UI/UX & Motion Polish (Berdasarkan `UI.md`)
-- [ ] Menerapkan filosofi desain *Soft Glass + Calm Workspace* (Notion/Linear look) agar tulisan terasa nyaman.
-- [ ] Implementasi *subtle background gradient/texture* pada kanvas.
-- [ ] Penambahan library animasi **Framer Motion** untuk menciptakan *Soft Spatial Motion* (transisi halaman smooth, modal fade-in, efek klik/hover ringan).
-- [ ] Merapikan desain arsitektur desain komponen Bubble (rounded-xl, micro-shadow di-hover, indikator status/select).
+- [x] Menerapkan filosofi desain *Soft Glass + Calm Workspace* (Notion/Linear look) agar tulisan terasa nyaman (backdrop-blur headers, light panels, and glassy bubbles match the tone described in `workflow/workflow_summary/ui_behavior.md`).
+- [x] Implementasi *subtle background gradient/texture* pada kanvas.
+- [x] Penambahan library animasi **Framer Motion** untuk menciptakan *Soft Spatial Motion* (transisi halaman smooth, modal fade-in, efek klik/hover ringan) — framer-motion is used throughout the dashboard and workspace components.
+- [x] Merapikan desain arsitektur desain komponen Bubble (rounded-xl, micro-shadow di-hover, indikator status/select).
+- [x] **[NEW]** Styling *macOS Window Vibes* pada node bubble: 3-dot window controls (Close/Minimize/Expand) dengan efek hover, judul node di tengah, dan *frosted glass element*.
+- [x] **[NEW]** Menerapkan efek Glassmorphism penuh pada: Floating Navbar, Canvas Header, Global Modals, dan Project Cards di Dashboard.
+- [x] **[NEW]** Menerapkan latar belakang corak Canvas (Dotted) juga ke halaman Dashboard.
 - [ ] Membangun layout tata letak *Floating Panels* (Kiri: Project/Files, Kanan: Inspector/AI) menghindari sidebar padat bergaya usang.
-- [ ] Fokus utama pada tipografi yang super bersahabat untuk *long reading* beserta *Focus Mode* (blur background).
+- [x] **[NEW]** Implementasi Sidebar navigasi di sisi kiri untuk berpindah fitur.
+- [x] **[NEW]** UI/UX Manajemen Karakter (Form Karakter: Nama & Deskripsi wajib. Foto, TTL opsi). Referensi karakter di-assign dari daftar ini.
+- [x] **[NEW]** UI/UX Manajemen Lokasi (Setting management).
+- [x] Fokus utama pada tipografi yang super bersahabat untuk *long reading* beserta *Focus Mode* (blur background).
 
 ---
 
@@ -69,4 +89,4 @@ Dokumen ini melacak status pengerjaan keseluruhan proyek **Interactive Writing A
 - [ ] Pemisahan layanan file aset menggunakan kompatibilitas layer S3 / MinIO dibanding *local disk*.
 
 ---
-*Terakhir di-update: Integrasi harmoni dari visi `IDEA.md`, arsitektur `FRAMEWORK.md`, serta estetika interaksi `UI.md` secara holistik.*
+*Terakhir di-update: 2026-02-24 (dokumen ini kini mencerminkan roadmap dari `IDEA.md`, `FRAMEWORK.md`, `UI.md`, serta ringkasan di `workflow/workflow_summary/`).*

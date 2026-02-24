@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, Clock, FolderOpen, Trash2, Edit2, AlertCircle, LayoutGrid, List, UserIcon, LogOut, Sliders } from 'lucide-react';
 import api from '../api/axiosConfig';
 import useStore from '../store/useStore';
+import SettingsPanel from '../components/panels/SettingsPanel';
 
 const Dashboard = () => {
     const navigate = useNavigate();
@@ -11,10 +12,12 @@ const Dashboard = () => {
     const [loading, setLoading] = useState(true);
     const [viewMode, setViewMode] = useState(() => localStorage.getItem('projectListView') || 'grid');
     const [showProfileMenu, setShowProfileMenu] = useState(false);
-    const { showConfirm, showPrompt, showAlert } = useStore();
+    const [showGeneralSettings, setShowGeneralSettings] = useState(false);
+    const { showConfirm, showPrompt, fetchUserProfile } = useStore();
 
     useEffect(() => {
         fetchProjects();
+        fetchUserProfile();
     }, []);
 
     useEffect(() => {
@@ -140,11 +143,8 @@ const Dashboard = () => {
                                     </div>
                                     <button
                                         onClick={() => {
-                                            if (projects.length > 0) {
-                                                navigate(`/project/${projects[0].id}/global_settings`);
-                                            } else {
-                                                showAlert('General Settings', 'Create a project first to access global settings.');
-                                            }
+                                            setShowProfileMenu(false);
+                                            setShowGeneralSettings(true);
                                         }}
                                         className="w-full text-left px-4 py-2.5 text-sm font-semibold text-theme-text-muted hover:text-theme-text hover:bg-white/10 flex items-center gap-3 transition-colors"
                                     >
@@ -311,6 +311,28 @@ const Dashboard = () => {
                     </>
                 )}
             </main>
+
+            <AnimatePresence>
+                {showGeneralSettings && (
+                    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+                        <motion.div
+                            initial={{ opacity: 0 }}
+                            animate={{ opacity: 1 }}
+                            exit={{ opacity: 0 }}
+                            className="absolute inset-0 bg-gray-900/20 backdrop-blur-sm"
+                            onClick={() => setShowGeneralSettings(false)}
+                        />
+                        <motion.div
+                            initial={{ opacity: 0, scale: 0.96, y: 20 }}
+                            animate={{ opacity: 1, scale: 1, y: 0 }}
+                            exit={{ opacity: 0, scale: 0.96, y: 20 }}
+                            className="relative z-10 w-full max-w-3xl h-[85vh] bg-theme-node rounded-[2rem] shadow-[0_24px_60px_rgba(0,0,0,0.18)] border border-white/40 overflow-hidden theme-panel"
+                        >
+                            <SettingsPanel mode="global" />
+                        </motion.div>
+                    </div>
+                )}
+            </AnimatePresence>
         </motion.div>
     );
 };

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import api from '../api/axiosConfig';
+import { mentionColorPalette } from '../utils/themeTemplates';
 
 const useStore = create((set, get) => ({
     nodes: [],
@@ -38,6 +39,14 @@ const useStore = create((set, get) => ({
     closePrompt: () => set({ promptConfig: { isOpen: false, title: '', message: '', defaultValue: '', onConfirm: null } }),
 
     setActiveTab: (tab) => set({ activeTab: tab }),
+    fetchUserProfile: async () => {
+        try {
+            const res = await api.get('/auth/me');
+            set({ userProfile: res.data });
+        } catch (error) {
+            console.error('Error fetching user profile:', error);
+        }
+    },
 
     // --- Core Data Fetching ---
     updateUserSettings: async (settings) => {
@@ -63,7 +72,13 @@ const useStore = create((set, get) => ({
             ]);
 
             // Transform backend nodes to React Flow format
-            const flowNodes = nodesRes.data.map(n => ({
+            const safeNodes = Array.isArray(nodesRes.data) ? nodesRes.data : [];
+            const safeEdges = Array.isArray(edgesRes.data) ? edgesRes.data : [];
+            const safeChapters = Array.isArray(chaptersRes.data) ? chaptersRes.data : [];
+            const safeCharacters = Array.isArray(charsRes.data) ? charsRes.data : [];
+            const safeLocations = Array.isArray(locsRes.data) ? locsRes.data : [];
+
+            const flowNodes = safeNodes.map(n => ({
                 id: n.id.toString(),
                 type: n.type,
                 position: { x: n.pos_x, y: n.pos_y },
@@ -82,14 +97,14 @@ const useStore = create((set, get) => ({
             }));
 
             // Transform backend edges
-            const flowEdges = edgesRes.data.map(e => ({
+            const flowEdges = safeEdges.map(e => ({
                 id: e.id.toString(),
                 source: e.from_node_id.toString(),
                 target: e.to_node_id.toString(),
                 data: { condition: e.condition }
             }));
 
-            const chapters = chaptersRes.data;
+            const chapters = safeChapters;
             const defaultChapterId = chapters.length > 0 ? chapters[0].id : null;
 
             set({
@@ -97,8 +112,8 @@ const useStore = create((set, get) => ({
                 edges: flowEdges,
                 chapters: chapters,
                 currentChapterId: defaultChapterId,
-                characters: charsRes.data,
-                locations: locsRes.data,
+                characters: safeCharacters,
+                locations: safeLocations,
                 project: projectRes.data,
                 userProfile: userRes.data,
                 viewport: projectRes.data.last_viewport || { x: 0, y: 0, zoom: 1 }
@@ -322,7 +337,9 @@ const useStore = create((set, get) => ({
     // --- Characters Management ---
     addCharacter: async (projectId, charData) => {
         try {
-            const res = await api.post('/characters/', { ...charData, project_id: projectId });
+            const randomColor = mentionColorPalette[Math.floor(Math.random() * mentionColorPalette.length)];
+            const payload = { ...charData, project_id: projectId, color: charData.color || randomColor };
+            const res = await api.post('/characters/', payload);
             set((state) => ({ characters: [...state.characters, res.data] }));
         } catch (error) {
             console.error('Error adding character:', error);
@@ -352,7 +369,9 @@ const useStore = create((set, get) => ({
     // --- Locations Management ---
     addLocation: async (projectId, locData) => {
         try {
-            const res = await api.post('/locations/', { ...locData, project_id: projectId });
+            const randomColor = mentionColorPalette[Math.floor(Math.random() * mentionColorPalette.length)];
+            const payload = { ...locData, project_id: projectId, color: locData.color || randomColor };
+            const res = await api.post('/locations/', payload);
             set((state) => ({ locations: [...state.locations, res.data] }));
         } catch (error) {
             console.error('Error adding location:', error);

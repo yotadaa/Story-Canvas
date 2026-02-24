@@ -6,6 +6,8 @@ import CustomSelect from '../ui/CustomSelect';
 import CustomInput from '../ui/CustomInput';
 import CustomTextArea from '../ui/CustomTextArea';
 import CustomRange from '../ui/CustomRange';
+import CustomColorInput from '../ui/CustomColorInput';
+import CustomFileInput from '../ui/CustomFileInput';
 import { defaultThemeConfig, templateConfigs } from '../../utils/themeTemplates';
 
 const SettingsPanel = ({ mode = 'project', hideBorder = false }) => {
@@ -255,11 +257,10 @@ const SettingsPanel = ({ mode = 'project', hideBorder = false }) => {
                                 <div className="space-y-2">
                                     <label className="text-xs font-bold text-gray-400 uppercase tracking-widest pl-1">Accent Color</label>
                                     <div className="flex gap-2">
-                                        <input
-                                            type="color"
+                                        <CustomColorInput
                                             value={accentColor}
                                             onChange={(e) => setAccentColor(e.target.value)}
-                                            className="h-10 w-16 p-1 bg-white border border-gray-100 rounded-xl cursor-pointer shadow-sm"
+                                            className="w-16 shadow-sm"
                                         />
                                         <CustomInput
                                             value={accentColor}
@@ -290,7 +291,7 @@ const SettingsPanel = ({ mode = 'project', hideBorder = false }) => {
                                     <div className="space-y-2">
                                         <label className="text-xs font-bold text-gray-400 uppercase tracking-widest pl-1">Background Start</label>
                                         <div className="flex gap-2">
-                                            <input type="color" value={bgGradientStart} onChange={(e) => setBgGradientStart(e.target.value)} className="h-10 w-12 p-1 bg-white border border-gray-100 rounded-xl cursor-pointer" />
+                                            <CustomColorInput value={bgGradientStart} onChange={(e) => setBgGradientStart(e.target.value)} />
                                             <CustomInput value={bgGradientStart} onChange={(e) => setBgGradientStart(e.target.value)} placeholder="#FAFAFA" className="flex-1 px-3 py-2 bg-white border border-gray-100 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 text-gray-700" />
                                         </div>
                                     </div>
@@ -298,7 +299,7 @@ const SettingsPanel = ({ mode = 'project', hideBorder = false }) => {
                                     <div className="space-y-2">
                                         <label className="text-xs font-bold text-gray-400 uppercase tracking-widest pl-1">Background End</label>
                                         <div className="flex gap-2">
-                                            <input type="color" value={bgGradientEnd} onChange={(e) => setBgGradientEnd(e.target.value)} className="h-10 w-12 p-1 bg-white border border-gray-100 rounded-xl cursor-pointer" />
+                                            <CustomColorInput value={bgGradientEnd} onChange={(e) => setBgGradientEnd(e.target.value)} />
                                             <CustomInput value={bgGradientEnd} onChange={(e) => setBgGradientEnd(e.target.value)} placeholder="#F4F6F8" className="flex-1 px-3 py-2 bg-white border border-gray-100 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 text-gray-700" />
                                         </div>
                                     </div>
@@ -306,7 +307,7 @@ const SettingsPanel = ({ mode = 'project', hideBorder = false }) => {
                                     <div className="space-y-2">
                                         <label className="text-xs font-bold text-gray-400 uppercase tracking-widest pl-1">Sidebar Background</label>
                                         <div className="flex gap-2">
-                                            <input type="color" value={sidebarColor} onChange={(e) => setSidebarColor(e.target.value)} className="h-10 w-12 p-1 bg-white border border-gray-100 rounded-xl cursor-pointer" />
+                                            <CustomColorInput value={sidebarColor} onChange={(e) => setSidebarColor(e.target.value)} />
                                             <CustomInput value={sidebarColor} onChange={(e) => setSidebarColor(e.target.value)} placeholder="RGBA/Hex" className="flex-1 px-3 py-2 bg-white border border-gray-100 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 text-gray-700" />
                                         </div>
                                     </div>
@@ -314,7 +315,7 @@ const SettingsPanel = ({ mode = 'project', hideBorder = false }) => {
                                     <div className="space-y-2">
                                         <label className="text-xs font-bold text-gray-400 uppercase tracking-widest pl-1">Node Background</label>
                                         <div className="flex gap-2">
-                                            <input type="color" value={cardColor} onChange={(e) => setCardColor(e.target.value)} className="h-10 w-12 p-1 bg-white border border-gray-100 rounded-xl cursor-pointer" />
+                                            <CustomColorInput value={cardColor} onChange={(e) => setCardColor(e.target.value)} />
                                             <CustomInput value={cardColor} onChange={(e) => setCardColor(e.target.value)} placeholder="RGBA/Hex" className="flex-1 px-3 py-2 bg-white border border-gray-100 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 text-gray-700" />
                                         </div>
                                     </div>
@@ -322,7 +323,7 @@ const SettingsPanel = ({ mode = 'project', hideBorder = false }) => {
                                     <div className="space-y-2">
                                         <label className="text-xs font-bold text-gray-400 uppercase tracking-widest pl-1">Text Primary</label>
                                         <div className="flex gap-2">
-                                            <input type="color" value={textPrimary} onChange={(e) => setTextPrimary(e.target.value)} className="h-10 w-12 p-1 bg-white border border-gray-100 rounded-xl cursor-pointer" />
+                                            <CustomColorInput value={textPrimary} onChange={(e) => setTextPrimary(e.target.value)} />
                                             <CustomInput value={textPrimary} onChange={(e) => setTextPrimary(e.target.value)} placeholder="#1f2937" className="flex-1 px-3 py-2 bg-white border border-gray-100 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 text-gray-700" />
                                         </div>
                                     </div>
@@ -330,7 +331,7 @@ const SettingsPanel = ({ mode = 'project', hideBorder = false }) => {
                                     <div className="space-y-2">
                                         <label className="text-xs font-bold text-gray-400 uppercase tracking-widest pl-1">Text Muted</label>
                                         <div className="flex gap-2">
-                                            <input type="color" value={textSecondary} onChange={(e) => setTextSecondary(e.target.value)} className="h-10 w-12 p-1 bg-white border border-gray-100 rounded-xl cursor-pointer" />
+                                            <CustomColorInput value={textSecondary} onChange={(e) => setTextSecondary(e.target.value)} />
                                             <CustomInput value={textSecondary} onChange={(e) => setTextSecondary(e.target.value)} placeholder="#6b7280" className="flex-1 px-3 py-2 bg-white border border-gray-100 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 text-gray-700" />
                                         </div>
                                     </div>
@@ -437,7 +438,7 @@ const SettingsPanel = ({ mode = 'project', hideBorder = false }) => {
                                     <div className="space-y-2">
                                         <label className="text-xs font-bold text-gray-400 uppercase tracking-widest pl-1">Grid Color</label>
                                         <div className="flex gap-2">
-                                            <input type="color" value={gridColor} onChange={(e) => setGridColor(e.target.value)} className="h-10 w-12 p-1 bg-white border border-gray-100 rounded-xl cursor-pointer" />
+                                            <CustomColorInput value={gridColor} onChange={(e) => setGridColor(e.target.value)} />
                                             <CustomInput value={gridColor} onChange={(e) => setGridColor(e.target.value)} placeholder="#cbd5e1" className="flex-1 px-3 py-2 bg-white border border-gray-100 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 text-gray-700" />
                                         </div>
                                     </div>
@@ -536,8 +537,7 @@ const SettingsPanel = ({ mode = 'project', hideBorder = false }) => {
                                 <div className="flex-1 space-y-3">
                                     <div>
                                         <label className="text-xs font-bold text-gray-400 uppercase tracking-widest pl-1">Upload Cover</label>
-                                        <input
-                                            type="file"
+                                        <CustomFileInput
                                             accept="image/*"
                                             className="mt-2 w-full text-sm"
                                             onChange={(e) => {

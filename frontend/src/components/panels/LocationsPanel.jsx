@@ -4,6 +4,7 @@ import { Plus, MapPin, Search, Trash2, Edit2, Image as ImageIcon } from 'lucide-
 import useStore from '../../store/useStore';
 import CustomInput from '../ui/CustomInput';
 import CustomTextArea from '../ui/CustomTextArea';
+import CustomFileInput from '../ui/CustomFileInput';
 import { useParams } from 'react-router-dom';
 
 const LocationsPanel = () => {
@@ -158,8 +159,7 @@ const LocationsPanel = () => {
                                             <span className="text-[10px] text-theme-text-muted font-medium">Add Photo</span>
                                             </>
                                         )}
-                                    <input
-                                        type="file"
+                                    <CustomFileInput
                                         accept="image/*"
                                         className="absolute inset-0 opacity-0 cursor-pointer"
                                         onChange={(e) => {

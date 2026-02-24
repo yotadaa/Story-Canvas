@@ -2,6 +2,58 @@ import { create } from 'zustand';
 import api from '../api/axiosConfig';
 import { mentionColorPalette } from '../utils/themeTemplates';
 
+const normalizeCharacterFromApi = (character) => {
+    const metadata = character?.personality_json || {};
+    const rawRelations = Array.isArray(metadata.relations) ? metadata.relations : [];
+
+    return {
+        ...character,
+        role: metadata.role || '',
+        photo: metadata.photo || '',
+        dob: metadata.dob || '',
+        goals: metadata.goals || '',
+        personality: character?.speaking_style || metadata.personality || '',
+        relations: rawRelations
+            .filter((relation) => relation && relation.character_id !== undefined)
+            .map((relation) => ({
+                character_id: Number(relation.character_id),
+                label: relation.label || 'Related'
+            }))
+    };
+};
+
+const buildCharacterPayload = (charData, includeProjectId = false, projectId = null) => {
+    const relations = Array.isArray(charData?.relations)
+        ? charData.relations
+            .filter((relation) => relation?.character_id)
+            .map((relation) => ({
+                character_id: Number(relation.character_id),
+                label: relation.label || 'Related'
+            }))
+        : [];
+
+    const payload = {
+        name: charData?.name || '',
+        description: charData?.description || '',
+        speaking_style: charData?.personality || charData?.speaking_style || '',
+        color: charData?.color || null,
+        personality_json: {
+            ...(charData?.personality_json || {}),
+            role: charData?.role || '',
+            photo: charData?.photo || '',
+            dob: charData?.dob || '',
+            goals: charData?.goals || '',
+            relations
+        }
+    };
+
+    if (includeProjectId && projectId !== null) {
+        payload.project_id = projectId;
+    }
+
+    return payload;
+};
+
 const useStore = create((set, get) => ({
     nodes: [],
     edges: [],
@@ -112,7 +164,7 @@ const useStore = create((set, get) => ({
                 edges: flowEdges,
                 chapters: chapters,
                 currentChapterId: defaultChapterId,
-                characters: safeCharacters,
+                characters: safeCharacters.map(normalizeCharacterFromApi),
                 locations: safeLocations,
                 project: projectRes.data,
                 userProfile: userRes.data,
@@ -338,18 +390,23 @@ const useStore = create((set, get) => ({
     addCharacter: async (projectId, charData) => {
         try {
             const randomColor = mentionColorPalette[Math.floor(Math.random() * mentionColorPalette.length)];
-            const payload = { ...charData, project_id: projectId, color: charData.color || randomColor };
+            const payload = buildCharacterPayload(
+                { ...charData, color: charData.color || randomColor },
+                true,
+                projectId
+            );
             const res = await api.post('/characters/', payload);
-            set((state) => ({ characters: [...state.characters, res.data] }));
+            set((state) => ({ characters: [...state.characters, normalizeCharacterFromApi(res.data)] }));
         } catch (error) {
             console.error('Error adding character:', error);
         }
     },
     updateCharacter: async (id, data) => {
         try {
-            const res = await api.put(`/characters/${id}`, data);
+            const payload = buildCharacterPayload(data);
+            const res = await api.put(`/characters/${id}`, payload);
             set((state) => ({
-                characters: state.characters.map((c) => (c.id === id ? res.data : c)),
+                characters: state.characters.map((c) => (c.id === id ? normalizeCharacterFromApi(res.data) : c)),
             }));
         } catch (error) {
             console.error('Error updating character:', error);

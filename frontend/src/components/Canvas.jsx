@@ -115,8 +115,15 @@ const Canvas = () => {
         [allEdges, allNodes, currentChapterId]);
 
     const getNodeBounds = useCallback((node, positionOverride = null, dimensionsOverride = null) => {
-        const width = Number(dimensionsOverride?.width || node.width || node.style?.width || DEFAULT_NODE_WIDTH);
-        const height = Number(dimensionsOverride?.height || node.height || node.style?.height || DEFAULT_NODE_HEIGHT);
+        const width = Number(dimensionsOverride?.width || node.width || node.style?.width || node.measured?.width || DEFAULT_NODE_WIDTH);
+        const height = Number(
+            dimensionsOverride?.height ||
+            node.height ||
+            node.style?.height ||
+            node.style?.minHeight ||
+            node.measured?.height ||
+            DEFAULT_NODE_HEIGHT
+        );
         const position = positionOverride || node.position;
         return {
             x: position.x,

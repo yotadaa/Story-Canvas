@@ -135,8 +135,7 @@ const useStore = create((set, get) => ({
                 type: n.type,
                 position: { x: n.pos_x, y: n.pos_y },
                 width: n.width,
-                height: n.height,
-                style: { width: n.width, height: n.height },
+                style: { width: n.width, ...(n.height ? { minHeight: n.height } : {}) },
                 data: {
                     label: n.title,
                     content: n.content,
@@ -272,8 +271,7 @@ const useStore = create((set, get) => ({
                 type: res.data.type,
                 position: { x: res.data.pos_x, y: res.data.pos_y },
                 width: res.data.width,
-                height: res.data.height,
-                style: { width: res.data.width, height: res.data.height },
+                style: { width: res.data.width, ...(res.data.height ? { minHeight: res.data.height } : {}) },
                 data: {
                     label: res.data.title,
                     content: res.data.content,
@@ -303,8 +301,8 @@ const useStore = create((set, get) => ({
                         newNode.style = { ...newNode.style, width: dataUpdate.width };
                     }
                     if (dataUpdate.height !== undefined) {
-                        newNode.height = dataUpdate.height;
-                        newNode.style = { ...newNode.style, height: dataUpdate.height };
+                        const nextMinHeight = dataUpdate.height || null;
+                        newNode.style = { ...newNode.style, ...(nextMinHeight ? { minHeight: nextMinHeight } : { minHeight: undefined }) };
                     }
                     return newNode;
                 }

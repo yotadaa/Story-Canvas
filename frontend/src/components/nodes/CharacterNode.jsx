@@ -45,7 +45,7 @@ const CharacterNode = ({ id, data, selected }) => {
 
     return (
         <div
-            style={{ width: '100%', height: '100%', minWidth: '200px', minHeight: '120px' }}
+            style={{ width: '100%', minWidth: '200px', minHeight: '120px' }}
             className={`bg-theme-node backdrop-blur-theme-glass transition-all rounded-2xl theme-node group flex flex-col border-2
                 ${selected ? 'shadow-[0_8px_30px_rgb(0,0,0,0.12)] border-indigo-400 z-50' : 'shadow-[0_4px_20px_rgb(0,0,0,0.06)] border-white/50'}
             `}
@@ -80,7 +80,7 @@ const CharacterNode = ({ id, data, selected }) => {
                 </div>
             </div>
 
-            <div className="flex-1 p-4 flex flex-col">
+            <div className="p-4 flex flex-col">
                 <CustomInput
                     value={data.label || ''}
                     onChange={(e) => updateNodeData(id, { label: e.target.value })}
@@ -88,11 +88,12 @@ const CharacterNode = ({ id, data, selected }) => {
                     placeholder="Character Name..."
                 />
                 <CustomTextArea
+                    autoResize
                     style={{
                         fontSize: `${data.font_size || defaultFontSize}px`,
                         fontFamily: data.font_family || defaultFontFamily
                     }}
-                    className="flex-1 w-full text-gray-700 font-medium placeholder-gray-300 leading-relaxed"
+                    className="w-full text-gray-700 font-medium placeholder-gray-300 leading-relaxed"
                     value={data.content || ''}
                     onChange={onChange}
                     placeholder="Introduce a character..."

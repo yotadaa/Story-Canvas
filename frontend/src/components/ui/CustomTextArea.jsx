@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useRef } from 'react';
+import React, { useMemo, useState, useRef, useEffect } from 'react';
 import useStore from '../../store/useStore';
 
 const mentionBoundaryChars = new Set([' ', '\n', '\t', '', '.', ',', ';', ':', '!', '?', '(', ')', '[', ']', '"', "'", '“', '”', '—', '-', '…']);
@@ -56,7 +56,16 @@ const TYPE_FALLBACK_COLOR = {
     Place: '#059669'
 };
 
-const CustomTextArea = ({ value, onChange, placeholder = "", className = "", style = {}, rows = 3, ...props }) => {
+const CustomTextArea = ({
+    value,
+    onChange,
+    placeholder = "",
+    className = "",
+    style = {},
+    rows = 3,
+    autoResize = false,
+    ...props
+}) => {
     const { characters, locations } = useStore();
     const [showMentions, setShowMentions] = useState(false);
     const [mentionQuery, setMentionQuery] = useState('');
@@ -167,6 +176,7 @@ const CustomTextArea = ({ value, onChange, placeholder = "", className = "", sty
             setShowMentions(false);
         }
 
+        syncAutoHeight(e.target);
         onChange(e);
     };
 
@@ -175,7 +185,7 @@ const CustomTextArea = ({ value, onChange, placeholder = "", className = "", sty
     };
 
     const structuralWrapperClasses = `relative flex flex-col ${className.includes('flex-1') ? 'flex-1' : ''} ${className.includes('w-full') ? 'w-full' : ''}`;
-    const textAreaClassName = `custom-mention-textarea w-full h-full bg-transparent border-none resize-none focus:ring-0 focus:outline-none transition-all nodrag ${className
+    const textAreaClassName = `custom-mention-textarea w-full ${autoResize ? 'h-auto overflow-hidden' : 'h-full'} bg-transparent border-none resize-none focus:ring-0 focus:outline-none transition-all nodrag ${className
         .replace('flex-1', '')
         .replace('w-full', '')
         .trim()}`;
@@ -247,3 +257,12 @@ const CustomTextArea = ({ value, onChange, placeholder = "", className = "", sty
 };
 
 export default CustomTextArea;
+    const syncAutoHeight = (textarea) => {
+        if (!textarea || !autoResize) return;
+        textarea.style.height = 'auto';
+        textarea.style.height = `${textarea.scrollHeight}px`;
+    };
+
+    useEffect(() => {
+        syncAutoHeight(textareaRef.current);
+    }, [value, autoResize]);

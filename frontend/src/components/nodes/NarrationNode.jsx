@@ -63,7 +63,7 @@ const NarrationNode = ({ id, data, selected }) => {
 
     return (
         <div
-            style={{ width: '100%', height: '100%', minWidth: '200px', minHeight: '150px' }}
+            style={{ width: '100%', minWidth: '200px', minHeight: '150px' }}
             className={`bg-theme-node backdrop-blur-theme-glass transition-all rounded-2xl theme-node group relative flex flex-col border-2
                 ${selected ? 'shadow-[0_8px_30px_rgb(0,0,0,0.12)] border-theme-accent z-50' : 'shadow-[0_4px_20px_rgb(0,0,0,0.06)] border-white/20'}
             `}
@@ -106,7 +106,7 @@ const NarrationNode = ({ id, data, selected }) => {
                 </div>
             </div>
 
-            <div className="flex-1 p-4 flex flex-col">
+            <div className="p-4 flex flex-col">
                 <CustomInput
                     value={data.label || ''}
                     onChange={(e) => updateNodeData(id, { label: e.target.value })}
@@ -114,11 +114,12 @@ const NarrationNode = ({ id, data, selected }) => {
                     placeholder="Title..."
                 />
                 <CustomTextArea
+                    autoResize
                     style={{
                         fontSize: `${data.font_size || defaultFontSize}px`,
                         fontFamily: data.font_family || defaultFontFamily
                     }}
-                    className="flex-1 w-full text-theme-text-muted hover:text-theme-text leading-relaxed font-medium placeholder-theme-text-muted/50 bg-transparent focus:outline-none resize-none"
+                    className="w-full text-theme-text-muted hover:text-theme-text leading-relaxed font-medium placeholder-theme-text-muted/50 bg-transparent focus:outline-none resize-none"
                     value={data.content || ''}
                     onChange={onChange}
                     placeholder="Start writing..."

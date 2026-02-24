@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import { Plus, Clock, FolderOpen, Trash2, Edit2, AlertCircle, LayoutGrid, List } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { Plus, Clock, FolderOpen, Trash2, Edit2, AlertCircle, LayoutGrid, List, UserIcon, LogOut, Sliders } from 'lucide-react';
 import api from '../api/axiosConfig';
 import useStore from '../store/useStore';
 
@@ -10,7 +10,8 @@ const Dashboard = () => {
     const [projects, setProjects] = useState([]);
     const [loading, setLoading] = useState(true);
     const [viewMode, setViewMode] = useState(() => localStorage.getItem('projectListView') || 'grid');
-    const { showConfirm, showPrompt } = useStore();
+    const [showProfileMenu, setShowProfileMenu] = useState(false);
+    const { showConfirm, showPrompt, showAlert } = useStore();
 
     useEffect(() => {
         fetchProjects();
@@ -105,14 +106,66 @@ const Dashboard = () => {
             {/* React Flow dotted background pattern applied with CSS */}
             <div className="absolute inset-0 pointer-events-none mix-blend-multiply theme-grid-layer" />
 
-            <header className="bg-theme-sidebar backdrop-blur-xl px-6 py-4 shadow-[0_4px_30px_rgba(0,0,0,0.05)] sticky top-0 z-50 border-b border-white/20 flex items-center justify-between">
+            <header className="bg-theme-sidebar backdrop-blur-xl px-6 py-2 shadow-[0_4px_30px_rgba(0,0,0,0.05)] sticky top-0 z-50 border-b border-white/20 flex items-center justify-between">
                 <div className="flex items-center gap-3">
                     <div className="bg-theme-accent/90 p-1.5 rounded-lg text-white shadow-sm border border-white/20 backdrop-blur-sm">
                         <FolderOpen size={20} />
                     </div>
                     <h1 className="text-xl font-bold text-theme-text tracking-tight drop-shadow-sm">Writing Assistant</h1>
                 </div>
-                <div className="w-8 h-8 rounded-full bg-theme-accent shadow-md border-2 border-white/60 cursor-pointer hover:scale-105 transition-transform"></div>
+                <div className="relative">
+                    <button
+                        onClick={() => setShowProfileMenu(!showProfileMenu)}
+                        className="w-8 h-8 rounded-full bg-theme-accent shadow-md border-2 border-white/60 cursor-pointer hover:scale-105 transition-transform flex items-center justify-center text-white"
+                        title="Profile"
+                    >
+                        <UserIcon size={16} />
+                    </button>
+
+                    <AnimatePresence>
+                        {showProfileMenu && (
+                            <>
+                                <div
+                                    className="fixed inset-0 z-10"
+                                    onClick={() => setShowProfileMenu(false)}
+                                />
+                                <motion.div
+                                    initial={{ opacity: 0, y: 10, scale: 0.95 }}
+                                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                                    exit={{ opacity: 0, y: 10, scale: 0.95 }}
+                                    className="absolute right-0 mt-2 w-48 bg-theme-node rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.12)] border border-white/20 py-2 z-20 overflow-hidden theme-panel"
+                                >
+                                    <div className="px-4 py-2 border-b border-white/10 mb-1">
+                                        <p className="text-xs font-black text-theme-text-muted uppercase tracking-widest">Account</p>
+                                    </div>
+                                    <button
+                                        onClick={() => {
+                                            if (projects.length > 0) {
+                                                navigate(`/project/${projects[0].id}/global_settings`);
+                                            } else {
+                                                showAlert('General Settings', 'Create a project first to access global settings.');
+                                            }
+                                        }}
+                                        className="w-full text-left px-4 py-2.5 text-sm font-semibold text-theme-text-muted hover:text-theme-text hover:bg-white/10 flex items-center gap-3 transition-colors"
+                                    >
+                                        <Sliders size={16} />
+                                        General Settings
+                                    </button>
+                                    <button
+                                        onClick={() => {
+                                            localStorage.removeItem('token');
+                                            window.location.href = '/login';
+                                        }}
+                                        className="w-full text-left px-4 py-2.5 text-sm font-semibold text-rose-400 hover:bg-white/10 flex items-center gap-3 transition-colors"
+                                    >
+                                        <LogOut size={16} />
+                                        Logout
+                                    </button>
+                                </motion.div>
+                            </>
+                        )}
+                    </AnimatePresence>
+                </div>
             </header>
 
             <main className="flex-1 w-full max-w-5xl mx-auto p-8 lg:p-12 relative z-10">
@@ -161,7 +214,7 @@ const Dashboard = () => {
                                 {(Array.isArray(projects) ? projects : []).map((project) => (
                                     <Link key={project.id} to={`/project/${project.id}/canvas`} className="block">
                                         <motion.div
-                                            className="bg-theme-node backdrop-blur-xl rounded-2xl border border-white/60 shadow-[0_8px_30px_rgb(0,0,0,0.04)] cursor-pointer h-full flex flex-col justify-between group relative theme-panel overflow-hidden"
+                                            className="bg-white/55 backdrop-blur-2xl rounded-2xl border border-white/70 shadow-[0_12px_40px_rgb(15,23,42,0.08)] cursor-pointer h-full flex flex-col justify-between group relative theme-panel overflow-hidden"
                                             initial="rest"
                                             whileHover="hover"
                                             animate="rest"
@@ -210,7 +263,7 @@ const Dashboard = () => {
                                 {(Array.isArray(projects) ? projects : []).map((project) => (
                                     <Link key={project.id} to={`/project/${project.id}/canvas`} className="block">
                                         <motion.div
-                                            className="bg-theme-node backdrop-blur-xl rounded-2xl border border-white/60 shadow-[0_8px_30px_rgb(0,0,0,0.04)] cursor-pointer group relative theme-panel overflow-hidden flex flex-col md:flex-row"
+                                            className="bg-white/55 backdrop-blur-2xl rounded-2xl border border-white/70 shadow-[0_12px_40px_rgb(15,23,42,0.08)] cursor-pointer group relative theme-panel overflow-hidden flex flex-col md:flex-row"
                                             initial="rest"
                                             whileHover="hover"
                                             animate="rest"

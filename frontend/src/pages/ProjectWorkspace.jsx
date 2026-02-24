@@ -12,7 +12,7 @@ import BubbleSettingsModal from '../components/modals/BubbleSettingsModal';
 import SettingsPanel from '../components/panels/SettingsPanel';
 import useStore from '../store/useStore';
 import { PROJECT_TAB_IDS } from '../utils/projectTabs';
-import { ChevronLeft, Download, Share2, UserIcon, LogOut } from 'lucide-react';
+import { ChevronLeft, Download, Share2, UserIcon, LogOut, Sliders } from 'lucide-react';
 
 const ProjectWorkspace = () => {
     const { projectId, tab } = useParams();
@@ -121,6 +121,17 @@ const ProjectWorkspace = () => {
                                                     <p className="text-xs font-black text-theme-text-muted uppercase tracking-widest">Account</p>
                                                 </div>
                                                 <button
+                                                    onClick={() => {
+                                                        setActiveTab('global_settings');
+                                                        navigate(`/project/${projectId}/global_settings`);
+                                                        setShowProfileMenu(false);
+                                                    }}
+                                                    className="w-full text-left px-4 py-2.5 text-sm font-semibold text-theme-text-muted hover:text-theme-text hover:bg-white/10 flex items-center gap-3 transition-colors"
+                                                >
+                                                    <Sliders size={16} />
+                                                    General Settings
+                                                </button>
+                                                <button
                                                     onClick={logout}
                                                     className="w-full text-left px-4 py-2.5 text-sm font-semibold text-rose-400 hover:bg-white/10 flex items-center gap-3 transition-colors"
                                                 >
@@ -200,6 +211,17 @@ const ProjectWorkspace = () => {
                                             <div className="px-4 py-2 border-b border-white/10 mb-1">
                                                 <p className="text-xs font-black text-theme-text-muted uppercase tracking-widest">Account</p>
                                             </div>
+                                            <button
+                                                onClick={() => {
+                                                    setActiveTab('global_settings');
+                                                    navigate(`/project/${projectId}/global_settings`);
+                                                    setShowProfileMenu(false);
+                                                }}
+                                                className="w-full text-left px-4 py-2.5 text-sm font-semibold text-theme-text-muted hover:text-theme-text hover:bg-white/10 flex items-center gap-3 transition-colors"
+                                            >
+                                                <Sliders size={16} />
+                                                General Settings
+                                            </button>
                                             <button
                                                 onClick={logout}
                                                 className="w-full text-left px-4 py-2.5 text-sm font-semibold text-rose-400 hover:bg-white/10 flex items-center gap-3 transition-colors"

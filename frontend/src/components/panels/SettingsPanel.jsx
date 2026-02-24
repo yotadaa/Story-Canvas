@@ -8,7 +8,7 @@ import CustomTextArea from '../ui/CustomTextArea';
 import CustomRange from '../ui/CustomRange';
 import { defaultThemeConfig, templateConfigs } from '../../utils/themeTemplates';
 
-const SettingsPanel = ({ mode = 'project' }) => {
+const SettingsPanel = ({ mode = 'project', hideBorder = false }) => {
     const { project, userProfile, updateProjectSettings, updateUserSettings, currentProjectId } = useStore();
 
     // Project Settings
@@ -194,7 +194,7 @@ const SettingsPanel = ({ mode = 'project' }) => {
                 )}
             </div>
 
-            <div className="space-y-8 bg-white/60 backdrop-blur-xl p-8 rounded-4xl border border-white/50 shadow-sm flex-1 overflow-y-auto custom-scrollbar theme-panel">
+            <div className={`space-y-8 bg-white/60 backdrop-blur-xl p-8 rounded-4xl ${hideBorder ? 'border border-transparent' : 'border border-white/50'} shadow-sm flex-1 overflow-y-auto custom-scrollbar theme-panel`}>
                 {mode === 'global' ? (
                     <>
                         <div className="space-y-6">

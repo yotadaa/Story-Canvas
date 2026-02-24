@@ -73,7 +73,7 @@ const DialogueNode = ({ id, data, selected }) => {
     return (
         <div
             style={{ width: '100%', height: '100%', minWidth: '200px', minHeight: '150px' }}
-            className={`bg-white/95 backdrop-blur-md transition-all rounded-2xl group relative flex flex-col border-2
+            className={`bg-theme-node backdrop-blur-theme-glass transition-all rounded-2xl theme-node group relative flex flex-col border-2
                 ${selected ? 'shadow-[0_8px_30px_rgb(0,0,0,0.12)] border-fuchsia-400 z-50' : 'shadow-[0_4px_20px_rgb(0,0,0,0.06)] border-white/50'}
             `}
         >
@@ -116,15 +116,15 @@ const DialogueNode = ({ id, data, selected }) => {
             </div>
 
             <div className="flex-1 p-4 flex flex-col gap-2">
-                <div className="flex items-center bg-gray-50 border border-gray-100 rounded-lg px-2 py-1 text-[10px] group/select relative z-20">
-                    <User size={10} className="text-gray-400 mr-2 shrink-0" />
+                <div className="flex items-center bg-white/10 border border-[var(--surface-border)] rounded-lg px-2 py-1 text-[10px] group/select relative z-20">
+                    <User size={10} className="text-theme-text-muted mr-2 shrink-0" />
                     <CustomSelect
                         value={data.character || ''}
                         onChange={onCharacterChange}
                         options={characterOptions}
                         placeholder="Speaker..."
                         className="flex-1"
-                        labelStyle={{ fontSize: '10px', fontWeight: 'bold', color: '#374151' }}
+                        labelStyle={{ fontSize: '10px', fontWeight: 'bold', color: 'var(--text-secondary)' }}
                     />
                 </div>
 
@@ -133,7 +133,7 @@ const DialogueNode = ({ id, data, selected }) => {
                         fontSize: `${data.font_size || defaultFontSize}px`,
                         fontFamily: data.font_family || defaultFontFamily
                     }}
-                    className="flex-1 w-full text-gray-800 leading-relaxed font-medium placeholder-fuchsia-300/60 overflow-hidden"
+                    className="flex-1 w-full text-theme-text leading-relaxed font-medium placeholder-theme-text-muted/50 overflow-hidden"
                     value={data.content || ''}
                     onChange={onChange}
                     placeholder="Character speaks..."

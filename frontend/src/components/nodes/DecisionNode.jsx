@@ -46,7 +46,7 @@ const DecisionNode = ({ id, data, selected }) => {
     return (
         <div
             style={{ width: '100%', height: '100%', minWidth: '200px', minHeight: '120px' }}
-            className={`bg-white/95 backdrop-blur-md transition-all rounded-2xl group flex flex-col border-l-[6px] border-2
+            className={`bg-theme-node backdrop-blur-theme-glass transition-all rounded-2xl theme-node group flex flex-col border-l-[6px] border-2
                 ${selected ? 'shadow-[0_8px_30px_rgb(0,0,0,0.12)] border-amber-400 z-50 border-l-amber-500' : 'shadow-[0_4px_20px_rgb(0,0,0,0.06)] border-white/50 border-l-amber-300'}
             `}
         >

@@ -1,61 +1,87 @@
 import React, { useEffect } from 'react';
 import useStore from '../store/useStore';
-import { templates } from '../utils/themeTemplates';
+import { templates, defaultThemeConfig } from '../utils/themeTemplates';
 
-const ThemeProvider = ({ children }) => {
-    const { project } = useStore();
+const applyTheme = (config) => {
+    const finalConfig = { ...defaultThemeConfig, ...config };
+    const root = document.documentElement;
+    const currentTemplate = templates[finalConfig.template] || templates['light'];
 
-    const applyTheme = (config) => {
-        const root = document.documentElement;
-        const currentTemplate = templates[config.template] || templates['light'];
+    // Apply base template colors
+    for (const [key, value] of Object.entries(currentTemplate)) {
+        root.style.setProperty(key, value);
+    }
 
-        // Apply base template colors
-        for (const [key, value] of Object.entries(currentTemplate)) {
-            root.style.setProperty(key, value);
-        }
+    // Apply custom overrides if they exist in config
+    if (finalConfig.accent_color) root.style.setProperty('--accent-color', finalConfig.accent_color);
+    if (finalConfig.bg_gradient_start) root.style.setProperty('--bg-color-1', finalConfig.bg_gradient_start);
+    if (finalConfig.bg_gradient_end) root.style.setProperty('--bg-color-2', finalConfig.bg_gradient_end);
+    if (finalConfig.text_primary) root.style.setProperty('--text-primary', finalConfig.text_primary);
+    if (finalConfig.text_secondary) root.style.setProperty('--text-secondary', finalConfig.text_secondary);
 
-        // Apply custom overrides if they exist in config
-        if (config.accent_color) root.style.setProperty('--accent-color', config.accent_color);
-        if (config.bg_gradient_start) root.style.setProperty('--bg-color-1', config.bg_gradient_start);
-        if (config.bg_gradient_end) root.style.setProperty('--bg-color-2', config.bg_gradient_end);
-        if (config.text_primary) root.style.setProperty('--text-primary', config.text_primary);
-        if (config.text_secondary) root.style.setProperty('--text-secondary', config.text_secondary);
-
-        // Helper function for glassmorphism
-        const processBgColor = (customColor, defaultVarKey) => {
-            let finalBg = customColor || currentTemplate[defaultVarKey];
-            if (config.glassmorphism !== false) {
-                if (finalBg.startsWith('#') && finalBg.length === 7) {
-                    const r = parseInt(finalBg.slice(1, 3), 16);
-                    const g = parseInt(finalBg.slice(3, 5), 16);
-                    const b = parseInt(finalBg.slice(5, 7), 16);
-                    finalBg = `rgba(${r}, ${g}, ${b}, 0.6)`;
-                }
-            } else {
-                if (finalBg.startsWith('rgba')) {
-                    finalBg = config.template === 'dark' ? '#1f2937' : '#ffffff';
-                }
-            }
-            return finalBg;
-        };
-
-        const finalCardBg = processBgColor(config.card_color, '--card-bg-color');
-        const finalSidebarBg = processBgColor(config.sidebar_color, '--sidebar-bg-color');
-
-        root.style.setProperty('--card-bg-color', finalCardBg);
-        root.style.setProperty('--sidebar-bg-color', finalSidebarBg);
-
-        const isGlass = config.glassmorphism !== false;
-        root.style.setProperty('--glass-blur', isGlass ? `${config.blur_amount !== undefined ? config.blur_amount : 10}px` : '0px');
+    // Helper function for glassmorphism
+    const hexToRgba = (hex, opacity) => {
+        if (!hex || !hex.startsWith('#') || hex.length !== 7) return hex;
+        const r = parseInt(hex.slice(1, 3), 16);
+        const g = parseInt(hex.slice(3, 5), 16);
+        const b = parseInt(hex.slice(5, 7), 16);
+        return `rgba(${r}, ${g}, ${b}, ${opacity})`;
     };
 
-    useEffect(() => {
-        if (!project || !project.theme_config) {
-            applyTheme({ template: 'light' });
-            return;
+    const processBgColor = (customColor, defaultVarKey, opacity) => {
+        let finalBg = customColor || currentTemplate[defaultVarKey];
+        if (finalConfig.glassmorphism !== false) {
+            if (finalBg.startsWith('#') && finalBg.length === 7) {
+                finalBg = hexToRgba(finalBg, opacity);
+            }
+        } else {
+            if (finalBg.startsWith('rgba')) {
+                finalBg = finalConfig.template === 'dark' ? '#1f2937' : '#ffffff';
+            }
         }
-        applyTheme(project.theme_config);
-    }, [project]);
+        return finalBg;
+    };
+
+    const finalCardBg = processBgColor(finalConfig.card_color, '--card-bg-color', finalConfig.card_opacity);
+    const finalSidebarBg = processBgColor(finalConfig.sidebar_color, '--sidebar-bg-color', finalConfig.sidebar_opacity);
+
+    root.style.setProperty('--card-bg-color', finalCardBg);
+    root.style.setProperty('--sidebar-bg-color', finalSidebarBg);
+
+    const isGlass = finalConfig.glassmorphism !== false;
+    root.style.setProperty('--glass-blur', isGlass ? `${finalConfig.blur_amount !== undefined ? finalConfig.blur_amount : 10}px` : '0px');
+
+    const isDarkBg = (() => {
+        const hex = finalConfig.bg_gradient_start || currentTemplate['--bg-color-1'];
+        if (!hex || !hex.startsWith('#') || hex.length !== 7) return false;
+        const r = parseInt(hex.slice(1, 3), 16) / 255;
+        const g = parseInt(hex.slice(3, 5), 16) / 255;
+        const b = parseInt(hex.slice(5, 7), 16) / 255;
+        const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        return luminance < 0.5;
+    })();
+
+    root.style.setProperty('--surface-border', isDarkBg ? 'rgba(148, 163, 184, 0.25)' : 'rgba(15, 23, 42, 0.08)');
+    root.style.setProperty('--surface-input', isDarkBg ? 'rgba(15, 23, 42, 0.65)' : 'rgba(255, 255, 255, 0.9)');
+    root.style.setProperty('--surface-elevated', isDarkBg ? 'rgba(15, 23, 42, 0.85)' : 'rgba(255, 255, 255, 0.8)');
+
+    root.style.setProperty('--grid-enabled', finalConfig.grid_enabled ? '1' : '0');
+    root.style.setProperty('--grid-opacity', `${finalConfig.grid_opacity}`);
+    root.style.setProperty('--grid-size', `${finalConfig.grid_size}px`);
+    root.style.setProperty('--grid-color', finalConfig.grid_color || '#cbd5e1');
+    root.style.setProperty('--panel-radius', `${finalConfig.panel_radius}px`);
+    root.style.setProperty('--node-radius', `${finalConfig.node_radius}px`);
+    root.style.setProperty('--border-alpha', `${finalConfig.border_alpha}`);
+    root.style.setProperty('--shadow-strength', `${finalConfig.shadow_strength}`);
+};
+
+const ThemeProvider = ({ children }) => {
+    const { project, userProfile } = useStore();
+
+    useEffect(() => {
+        const themeConfig = userProfile?.theme_config || project?.theme_config;
+        applyTheme(themeConfig);
+    }, [project?.theme_config, userProfile?.theme_config]);
 
     return <>{children}</>;
 };

@@ -34,7 +34,7 @@ const CustomSelect = ({ value, onChange, options, placeholder = "Select...", cla
                 <span className="truncate" style={labelStyle}>
                     {selectedOption ? selectedOption.label : placeholder}
                 </span>
-                <ChevronDown size={12} className={`text-gray-400 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} />
+                <ChevronDown size={12} className={`text-theme-text-muted transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} />
             </button>
 
             <AnimatePresence>
@@ -44,7 +44,7 @@ const CustomSelect = ({ value, onChange, options, placeholder = "Select...", cla
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={{ opacity: 0, y: 5, scale: 0.95 }}
                         transition={{ duration: 0.15 }}
-                        className="absolute left-1/2 -translate-x-1/2 top-full mt-2 w-45 bg-white/80 backdrop-blur-xl border border-white/40 rounded-2xl shadow-[0_10px_40px_rgba(0,0,0,0.12)] overscroll-contain z-9999 overflow-hidden p-1.5"
+                        className="absolute left-1/2 -translate-x-1/2 top-full mt-2 w-44 bg-theme-node/80 backdrop-blur-[28px] border border-[var(--surface-border)] rounded-lg shadow-[0_16px_32px_rgba(0,0,0,0.16)] overscroll-contain z-9999 overflow-hidden p-0.5"
                     >
                         <div className="max-h-60 overflow-y-auto custom-scrollbar">
                             {options.map((option) => (
@@ -55,10 +55,10 @@ const CustomSelect = ({ value, onChange, options, placeholder = "Select...", cla
                                         onChange({ target: { value: option.value } });
                                         setIsOpen(false);
                                     }}
-                                    className={`w-full flex items-center px-3 py-2.5 rounded-xl text-xs font-bold transition-all text-left
+                                    className={`w-full flex items-center px-2.5 py-1.5 rounded-md text-[11px] font-semibold transition-all text-left
                                         ${value === option.value
-                                            ? 'bg-blue-600 text-white shadow-md'
-                                            : 'text-gray-600 hover:bg-gray-100/50 hover:text-gray-900'}
+                                            ? 'bg-theme-accent text-white'
+                                            : 'text-theme-text-muted hover:bg-white/10 hover:text-theme-text'}
                                     `}
                                 >
                                     <span className="truncate">{option.label}</span>

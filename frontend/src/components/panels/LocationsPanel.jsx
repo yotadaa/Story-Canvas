@@ -18,7 +18,8 @@ const LocationsPanel = () => {
         description: '',
         climate: '',
         photo: '',
-        importance: ''
+        importance: '',
+        color: ''
     });
 
     const filteredLocations = locations.filter(l =>
@@ -32,7 +33,7 @@ const LocationsPanel = () => {
             setFormData({ ...loc });
         } else {
             setEditingLoc(null);
-            setFormData({ name: '', description: '', climate: '', photo: '', importance: '' });
+            setFormData({ name: '', description: '', climate: '', photo: '', importance: '', color: '' });
         }
         setIsFormOpen(true);
     };
@@ -53,14 +54,14 @@ const LocationsPanel = () => {
         <div className="h-full flex flex-col pt-2 pb-8 px-8 max-w-6xl mx-auto">
             <div className="flex justify-between items-center mb-8">
                 <div>
-                    <h2 className="text-2xl font-bold text-gray-800 tracking-tight">Locations</h2>
-                    <p className="text-gray-500 text-sm mt-1">Manage the settings and worldbuilding elements.</p>
+                    <h2 className="text-2xl font-bold text-theme-text tracking-tight">Locations</h2>
+                    <p className="text-theme-text-muted text-sm mt-1">Manage the settings and worldbuilding elements.</p>
                 </div>
                 <motion.button
                     whileHover={{ scale: 1.02 }}
                     whileTap={{ scale: 0.98 }}
                     onClick={() => handleOpenForm()}
-                    className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-xl shadow-sm text-sm font-medium transition-colors flex items-center gap-2"
+                    className="bg-theme-accent hover:brightness-110 text-white px-4 py-2 rounded-xl shadow-sm text-sm font-medium transition-colors flex items-center gap-2"
                 >
                     <Plus size={16} />
                     Add Location
@@ -68,7 +69,7 @@ const LocationsPanel = () => {
             </div>
 
             <div className="mb-6 relative">
-                <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 z-10" />
+                <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-theme-text-muted z-10" />
                 <CustomInput
                     placeholder="Search locations by name or description..."
                     value={searchTerm}
@@ -79,9 +80,9 @@ const LocationsPanel = () => {
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 overflow-y-auto pb-20">
                 {filteredLocations.length === 0 ? (
-                    <div className="col-span-full flex flex-col items-center justify-center py-20 bg-white/40 backdrop-blur-xl border border-white/60 rounded-3xl shadow-[0_8px_30px_rgb(0,0,0,0.03)]">
-                        <MapPin size={48} className="text-gray-300 mb-4" />
-                        <p className="text-gray-500 font-medium">No locations found.</p>
+                    <div className="col-span-full flex flex-col items-center justify-center py-20 bg-theme-node backdrop-blur-xl border border-white/60 rounded-3xl shadow-[0_8px_30px_rgb(0,0,0,0.03)] theme-panel">
+                        <MapPin size={48} className="text-theme-text-muted mb-4" />
+                        <p className="text-theme-text-muted font-medium">No locations found.</p>
                     </div>
                 ) : (
                     filteredLocations.map(loc => (
@@ -89,35 +90,35 @@ const LocationsPanel = () => {
                             key={loc.id}
                             initial={{ opacity: 0, y: 10 }}
                             animate={{ opacity: 1, y: 0 }}
-                            className="bg-white/60 backdrop-blur-xl border border-white/60 rounded-2xl p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_12px_40px_rgb(0,0,0,0.08)] transition-all group relative flex flex-col h-full"
+                            className="bg-theme-node backdrop-blur-xl border border-white/60 rounded-2xl p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_12px_40px_rgb(0,0,0,0.08)] transition-all group relative flex flex-col h-full theme-panel"
                         >
                             <div className="flex items-start gap-4 mb-4">
-                                <div className="w-12 h-12 rounded-2xl overflow-hidden shrink-0 bg-emerald-100 flex items-center justify-center relative border-2 border-white shadow-sm">
+                                <div className="w-12 h-12 rounded-2xl overflow-hidden shrink-0 flex items-center justify-center relative border-2 border-white shadow-sm" style={{ backgroundColor: (loc.color || '#a7f3d0') + '22', borderColor: (loc.color || '#34d399') + '66' }}>
                                     {loc.photo ? (
                                         <img src={loc.photo} alt={loc.name} className="w-full h-full object-cover" />
                                     ) : (
-                                        <MapPin size={20} className="text-emerald-500" />
+                                        <MapPin size={20} style={{ color: loc.color || '#10b981' }} />
                                     )}
                                 </div>
                                 <div className="flex-1 min-w-0">
-                                    <h3 className="font-semibold text-gray-900 truncate" title={loc.name}>{loc.name}</h3>
-                                    <span className="text-xs font-medium text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-100/50 inline-block mt-1">
+                                    <h3 className="font-semibold text-theme-text truncate" title={loc.name}>{loc.name}</h3>
+                                    <span className="text-xs font-medium px-2 py-0.5 rounded-md border inline-block mt-1" style={{ color: loc.color || '#10b981', backgroundColor: (loc.color || '#10b981') + '22', borderColor: (loc.color || '#10b981') + '55' }}>
                                         {loc.climate || 'Setting'}
                                     </span>
                                 </div>
                             </div>
 
                             <div className="flex-1">
-                                <p className="text-sm text-gray-600 line-clamp-4 leading-relaxed bg-white/40 p-3 rounded-xl border border-white/50 h-full">
+                                <p className="text-sm text-theme-text-muted line-clamp-4 leading-relaxed bg-white/10 p-3 rounded-xl border border-white/20 h-full">
                                     {loc.description}
                                 </p>
                             </div>
 
-                            <div className="absolute top-4 right-4 opacity-0 group-hover:opacity-100 transition-opacity flex gap-1.5 bg-white/90 backdrop-blur-md p-1 rounded-lg border border-gray-100 shadow-sm">
-                                <button onClick={() => handleOpenForm(loc)} className="p-1.5 text-gray-500 hover:text-emerald-600 hover:bg-emerald-50 rounded-md transition-colors" title="Edit">
+                            <div className="absolute top-4 right-4 opacity-0 group-hover:opacity-100 transition-opacity flex gap-1.5 bg-theme-node backdrop-blur-md p-1 rounded-lg border border-white/20 shadow-sm">
+                                <button onClick={() => handleOpenForm(loc)} className="p-1.5 text-theme-text-muted hover:text-theme-accent hover:bg-white/10 rounded-md transition-colors" title="Edit">
                                     <Edit2 size={14} />
                                 </button>
-                                <button onClick={() => removeLocation(loc.id)} className="p-1.5 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded-md transition-colors" title="Delete">
+                                <button onClick={() => removeLocation(loc.id)} className="p-1.5 text-theme-text-muted hover:text-rose-400 hover:bg-white/10 rounded-md transition-colors" title="Delete">
                                     <Trash2 size={14} />
                                 </button>
                             </div>
@@ -140,23 +141,23 @@ const LocationsPanel = () => {
                     <motion.div
                         initial={{ opacity: 0, scale: 0.95, y: 20 }}
                         animate={{ opacity: 1, scale: 1, y: 0 }}
-                        className="bg-white/90 backdrop-blur-2xl rounded-3xl p-8 w-full max-w-2xl relative z-10 shadow-[0_24px_60px_rgb(0,0,0,0.15)] border border-white/60 max-h-[90vh] flex flex-col"
+                        className="bg-theme-node backdrop-blur-2xl rounded-3xl p-8 w-full max-w-2xl relative z-10 shadow-[0_24px_60px_rgb(0,0,0,0.15)] border border-white/60 max-h-[90vh] flex flex-col theme-panel"
                     >
-                        <h3 className="text-xl font-bold text-gray-800 mb-6">
+                        <h3 className="text-xl font-bold text-theme-text mb-6">
                             {editingLoc ? 'Edit Location' : 'Add New Location'}
                         </h3>
 
                         <form onSubmit={handleSave} className="space-y-5 overflow-y-auto pr-2 custom-scrollbar">
                             <div className="flex gap-6 items-start">
-                                <div className="w-24 h-24 rounded-2xl bg-gray-50 border-2 border-dashed border-gray-200 flex flex-col items-center justify-center cursor-pointer hover:bg-gray-100 transition-colors shrink-0 group overflow-hidden relative">
-                                    {formData.photo ? (
-                                        <img src={formData.photo} alt="Location" className="w-full h-full object-cover" />
-                                    ) : (
-                                        <>
-                                            <ImageIcon size={24} className="text-gray-400 group-hover:text-emerald-500 transition-colors mb-2" />
-                                            <span className="text-[10px] text-gray-500 font-medium">Add Photo</span>
-                                        </>
-                                    )}
+                                    <div className="w-24 h-24 rounded-2xl bg-white/10 border-2 border-dashed border-white/20 flex flex-col items-center justify-center cursor-pointer hover:bg-white/10 transition-colors shrink-0 group overflow-hidden relative">
+                                        {formData.photo ? (
+                                            <img src={formData.photo} alt="Location" className="w-full h-full object-cover" />
+                                        ) : (
+                                            <>
+                                            <ImageIcon size={24} className="text-theme-text-muted group-hover:text-theme-accent transition-colors mb-2" />
+                                            <span className="text-[10px] text-theme-text-muted font-medium">Add Photo</span>
+                                            </>
+                                        )}
                                     <input
                                         type="file"
                                         accept="image/*"
@@ -170,7 +171,7 @@ const LocationsPanel = () => {
                                 </div>
                                 <div className="flex-1 space-y-4">
                                     <div>
-                                        <label className="block text-xs font-semibold text-gray-600 mb-1.5 uppercase tracking-wide">Name *</label>
+                                        <label className="block text-xs font-semibold text-theme-text-muted mb-1.5 uppercase tracking-wide">Name *</label>
                                         <CustomInput
                                             required
                                             value={formData.name}
@@ -180,7 +181,7 @@ const LocationsPanel = () => {
                                     </div>
                                     <div className="flex gap-4">
                                         <div className="flex-1">
-                                            <label className="block text-xs font-semibold text-gray-600 mb-1.5 uppercase tracking-wide">Climate/Type (Optional)</label>
+                                            <label className="block text-xs font-semibold text-theme-text-muted mb-1.5 uppercase tracking-wide">Climate/Type (Optional)</label>
                                             <CustomInput
                                                 value={formData.climate}
                                                 onChange={(e) => setFormData({ ...formData, climate: e.target.value })}
@@ -192,7 +193,7 @@ const LocationsPanel = () => {
                             </div>
 
                             <div>
-                                <label className="block text-xs font-semibold text-gray-600 mb-1.5 uppercase tracking-wide">Description / Lore *</label>
+                                <label className="block text-xs font-semibold text-theme-text-muted mb-1.5 uppercase tracking-wide">Description / Lore *</label>
                                 <CustomTextArea
                                     required
                                     rows="4"
@@ -203,7 +204,7 @@ const LocationsPanel = () => {
                             </div>
 
                             <div>
-                                <label className="block text-xs font-semibold text-gray-600 mb-1.5 uppercase tracking-wide">Story Importance (Optional)</label>
+                                <label className="block text-xs font-semibold text-theme-text-muted mb-1.5 uppercase tracking-wide">Story Importance (Optional)</label>
                                 <CustomTextArea
                                     rows="2"
                                     value={formData.importance}
@@ -212,17 +213,17 @@ const LocationsPanel = () => {
                                 />
                             </div>
 
-                            <div className="pt-6 flex justify-end gap-3 border-t border-gray-100 mt-6 shrink-0">
+                            <div className="pt-6 flex justify-end gap-3 border-t border-white/10 mt-6 shrink-0">
                                 <button
                                     type="button"
                                     onClick={() => setIsFormOpen(false)}
-                                    className="px-5 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-100 rounded-xl transition-colors"
+                                    className="px-5 py-2.5 text-sm font-medium text-theme-text-muted hover:bg-white/10 rounded-xl transition-colors"
                                 >
                                     Cancel
                                 </button>
                                 <button
                                     type="submit"
-                                    className="px-5 py-2.5 text-sm font-medium text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-sm transition-colors"
+                                    className="px-5 py-2.5 text-sm font-medium text-white bg-theme-accent hover:brightness-110 rounded-xl shadow-sm transition-colors"
                                 >
                                     {editingLoc ? 'Save Changes' : 'Create Location'}
                                 </button>

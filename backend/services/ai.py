@@ -626,11 +626,10 @@ def gather_characters_summary(
             score += 3
         if char_tokens & base_set:
             score += 1
-
-        if score <= 0:
-            continue
         scored.append((score, char))
 
+    # Always sort by score, but do not drop characters with score 0 as they are still useful
+    # context for small projects or blank scenes
     scored.sort(key=lambda item: item[0], reverse=True)
     selected = [char for _, char in scored[:limit]]
 
@@ -670,9 +669,8 @@ def gather_locations_summary(
     scored = []
     for place in locations:
         score = _similarity_score(base_set, place.name)
-        if score <= 0:
-            continue
         scored.append((score, place))
+
     scored.sort(key=lambda item: item[0], reverse=True)
     selected = [place for _, place in scored[:limit]]
 

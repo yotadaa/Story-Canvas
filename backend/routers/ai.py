@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
-from typing import List
+from typing import List, Optional
 
 from ..databases.database import get_db
 from ..databases import models, schemas
@@ -9,6 +9,7 @@ from .projects import verify_project_ownership
 from ..services.ai import (
     enhance_text,
     suggest_next,
+    suggest_chapter_start,
     build_story_context,
     fetch_related_paragraphs,
     fetch_related_story_paragraphs,
@@ -41,6 +42,7 @@ def enhance_node(
 @router.post("/suggest/{node_id}", response_model=schemas.AISuggestResponse)
 def suggest_node(
     node_id: int,
+    request: Optional[schemas.AISuggestRequest] = None,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):
@@ -54,7 +56,14 @@ def suggest_node(
     recent_paragraphs = fetch_recent_paragraphs(node_id, db)
     rag_paragraphs = fetch_related_paragraphs(project.id, context, db)
     story_paragraphs = fetch_related_story_paragraphs(node_id, db)
-    characters = gather_characters_summary(project.id, db, base_text=context, node_id=node_id)
+    characters = gather_characters_summary(
+        project.id,
+        db,
+        base_text=context,
+        node_id=node_id,
+        project_title=project.title,
+        project_description=project.description,
+    )
     locations = gather_locations_summary(project.id, db, base_text=context)
 
     print("=== AI Suggestion Context Debug ===")
@@ -66,7 +75,9 @@ def suggest_node(
         print(f"- {item.get('excerpt')}")
     print("--- Related RAG Paragraphs ---")
     for item in rag_paragraphs:
-        print(f"- [{item.get('source')}] score={item.get('score')}: {item.get('excerpt')}")
+        print(
+            f"- [{item.get('source')}] score={item.get('score')}: {item.get('excerpt')}"
+        )
     print("--- Related Story Paragraphs ---")
     for item in story_paragraphs:
         print(f"- score={item.get('score')}: {item.get('excerpt')}")
@@ -77,6 +88,8 @@ def suggest_node(
     for entry in locations:
         print(f"- {entry}")
 
+    instruction = request.instruction if request else None
+
     options = suggest_next(
         context=context,
         recent_paragraphs=recent_paragraphs,
@@ -84,6 +97,9 @@ def suggest_node(
         story_paragraphs=story_paragraphs,
         characters=characters,
         locations=locations,
+        instruction=instruction,
+        project_title=project.title,
+        project_description=project.description,
     )
 
     suggestion_record = models.AISuggestion(
@@ -104,3 +120,116 @@ def suggest_node(
         "related_characters": characters,
         "related_locations": locations,
     }
+
+
+@router.post("/suggest-chapter/{chapter_id}", response_model=schemas.AISuggestResponse)
+def suggest_new_chapter(
+    chapter_id: int,
+    request: Optional[schemas.AISuggestRequest] = None,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    chapter = db.query(models.Chapter).filter(models.Chapter.id == chapter_id).first()
+    if not chapter:
+        raise HTTPException(status_code=404, detail="Chapter not found")
+
+    project = verify_project_ownership(chapter.project_id, current_user, db)
+
+    # Context gathering for a new chapter
+    previous_chapter = (
+        db.query(models.Chapter)
+        .filter(
+            models.Chapter.project_id == project.id,
+            models.Chapter.order_index < chapter.order_index,
+        )
+        .order_by(models.Chapter.order_index.desc())
+        .first()
+    )
+
+    recent_paragraphs = []
+    base_text = chapter.title if chapter.title != "Untitled Chapter" else ""
+    if previous_chapter:
+        # Get the last 3 nodes of the previous chapter
+        last_nodes = (
+            db.query(models.StoryNode)
+            .filter(models.StoryNode.chapter_id == previous_chapter.id)
+            .order_by(models.StoryNode.pos_y.desc(), models.StoryNode.created_at.desc())
+            .limit(3)
+            .all()
+        )
+        last_nodes.reverse()
+        for i, _node in enumerate(last_nodes):
+            text = _node.content or _node.title or ""
+            recent_paragraphs.append(
+                {
+                    "node_id": _node.id,
+                    "excerpt": text,
+                    "chapter_title": previous_chapter.title,
+                    "chapter_order": previous_chapter.order_index,
+                    "paragraph_index": -len(last_nodes) + i,
+                }
+            )
+            if i == len(last_nodes) - 1:
+                base_text = text
+
+    rag_paragraphs = fetch_related_paragraphs(project.id, base_text, db)
+    story_paragraphs = []  # No current story paragraphs since empty chapter
+    characters = gather_characters_summary(
+        project.id,
+        db,
+        base_text=base_text,
+        project_title=project.title,
+        project_description=project.description,
+    )
+    locations = gather_locations_summary(project.id, db, base_text=base_text)
+
+    instruction = request.instruction if request else None
+
+    options = suggest_chapter_start(
+        chapter_title=chapter.title or "Untitled Chapter",
+        recent_paragraphs=recent_paragraphs,
+        rag_paragraphs=rag_paragraphs,
+        story_paragraphs=story_paragraphs,
+        characters=characters,
+        locations=locations,
+        instruction=instruction,
+        project_title=project.title,
+        project_description=project.description,
+    )
+
+    return {
+        "options": options,
+        "rag_context": rag_paragraphs,
+        "story_context": [],
+        "recent_paragraphs": recent_paragraphs,
+        "related_characters": characters,
+        "related_locations": locations,
+    }
+
+
+@router.post("/onboarding/question", response_model=schemas.OnboardingQuestionResponse)
+def get_onboarding_question(
+    request: schemas.OnboardingRequest,
+    current_user: models.User = Depends(get_current_user),
+):
+    """
+    Generates the next question for the project onboarding flow based on previous answers.
+    """
+    from ..services.ai import generate_onboarding_question
+
+    question_data = generate_onboarding_question(request.previous_qa)
+    return question_data
+
+
+@router.post("/onboarding/summary", response_model=schemas.OnboardingSummaryResponse)
+def get_onboarding_summary(
+    request: schemas.OnboardingRequest,
+    current_user: models.User = Depends(get_current_user),
+):
+    """
+    Generates a final summary (title, description, and characters) based on the onboarding Q&A.
+    """
+    from ..services.ai import generate_onboarding_summary
+
+    summary_data = generate_onboarding_summary(request.previous_qa)
+    return summary_data

@@ -306,9 +306,9 @@ const WritingPanel = () => {
             <div className="flex-1 flex flex-col h-full relative">
 
                 {/* Sticky Header */}
-                <div className="sticky top-0 z-40 w-full flex flex-col items-center py-4 bg-gradient-to-b from-theme-bg1 to-theme-bg1/0 backdrop-blur-[2px]">
-                    <div className="bg-white/70 backdrop-blur-xl px-4 py-2 rounded-2xl shadow-[0_4px_20px_rgb(0,0,0,0.06)] border border-white/60 flex items-center gap-3">
-                        <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest pl-1">Current Chapter</span>
+                <div className="sticky top-0 z-40 w-full flex flex-col items-center py-2 sm:py-4 px-2 sm:px-0 bg-gradient-to-b from-theme-bg1 to-theme-bg1/0 backdrop-blur-[2px]">
+                    <div className="bg-white/70 backdrop-blur-xl px-2 sm:px-4 py-2 rounded-2xl shadow-[0_4px_20px_rgb(0,0,0,0.06)] border border-white/60 flex flex-wrap justify-center items-center gap-1 sm:gap-3 w-full sm:w-auto max-w-full">
+                        <span className="text-[9px] sm:text-[10px] font-bold text-gray-400 uppercase tracking-widest pl-1 shrink-0">Current Chapter</span>
                         <div className="h-4 w-px bg-gray-200 mx-1" />
 
                         {chapters.length === 0 ? (
@@ -701,12 +701,12 @@ const WritingPanel = () => {
                         </div>
 
                         <div className="flex-1 overflow-y-auto px-6 pb-6">
-                            <div className="flex items-center justify-between mb-4 pb-2 border-b border-theme-text-muted/10">
-                                <h4 className="text-xs uppercase tracking-wider font-semibold text-theme-text">Suggestions</h4>
-                                <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center justify-between gap-y-2 mb-4 pb-2 border-b border-theme-text-muted/10">
+                                <h4 className="text-[11px] sm:text-xs uppercase tracking-wider font-semibold text-theme-text shrink-0 pr-1">Suggestions</h4>
+                                <div className="flex items-center gap-1 sm:gap-2 shrink-0">
                                     <button
                                         onClick={() => setShowSuggestionContext((prev) => !prev)}
-                                        className="text-theme-text-muted hover:text-theme-accent text-[10px] uppercase tracking-widest px-2 py-1 rounded-md hover:bg-theme-text-muted/10 transition-colors"
+                                        className="text-theme-text-muted hover:text-theme-accent text-[9px] sm:text-[10px] uppercase tracking-widest px-1 sm:px-2 py-1 rounded-md hover:bg-theme-text-muted/10 transition-colors shrink-0"
                                         title="Toggle Considerations"
                                     >
                                         {showSuggestionContext ? 'Hide Context' : 'Show Context'}

@@ -681,16 +681,31 @@ const WritingPanel = () => {
                                     <div
                                         key={`suggestion-${index}`}
                                         className="group p-3 rounded-lg bg-white border border-theme-text-muted/10 shadow-sm hover:border-theme-accent/30 transition-colors cursor-pointer"
-                                        onClick={() => {
-                                            if (!resolvedSuggestionNode) return;
-                                            updateNodeData(resolvedSuggestionNode.id, { content: `${resolvedSuggestionNode.data?.content || ''} ${suggestion}`.trim() });
-                                        }}
                                     >
                                         <p className="text-sm leading-relaxed text-theme-text">
                                             {suggestion}
                                         </p>
-                                        <div className="mt-2 text-[10px] font-medium text-theme-accent opacity-0 group-hover:opacity-100 transition-opacity">
-                                            Click to append
+                                        <div className="mt-3 flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                                            <button
+                                                type="button"
+                                                className="px-3 py-1 text-[10px] font-semibold uppercase tracking-widest rounded-full border border-theme-text-muted/20 text-theme-text-muted hover:text-theme-accent hover:border-theme-accent/40 transition-colors"
+                                                onClick={() => {
+                                                    if (!resolvedSuggestionNode) return;
+                                                    updateNodeData(resolvedSuggestionNode.id, { content: suggestion });
+                                                }}
+                                            >
+                                                Replace
+                                            </button>
+                                            <button
+                                                type="button"
+                                                className="px-3 py-1 text-[10px] font-semibold uppercase tracking-widest rounded-full border border-theme-text-muted/20 text-theme-text-muted hover:text-theme-accent hover:border-theme-accent/40 transition-colors"
+                                                onClick={() => {
+                                                    if (!resolvedSuggestionNode) return;
+                                                    updateNodeData(resolvedSuggestionNode.id, { content: `${resolvedSuggestionNode.data?.content || ''} ${suggestion}`.trim() });
+                                                }}
+                                            >
+                                                Append
+                                            </button>
                                         </div>
                                     </div>
                                 ))

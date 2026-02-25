@@ -33,8 +33,10 @@ const WritingPanel = () => {
     const [minimapHeight, setMinimapHeight] = useState(0);
     const [minimapScroll, setMinimapScroll] = useState({ top: 0, height: 0, total: 1 });
     const [isMinimapDragging, setIsMinimapDragging] = useState(false);
+    const [minimapBlocks, setMinimapBlocks] = useState([]);
     const scrollRef = useRef(null);
     const paragraphRefs = useRef(new Map());
+    const paragraphWrapRefs = useRef(new Map());
     const minimapRef = useRef(null);
 
     const currentChapterNodes = useMemo(() => {
@@ -212,6 +214,22 @@ const WritingPanel = () => {
     }, [currentProjectId, currentChapterId]);
 
     useEffect(() => {
+        const container = scrollRef.current;
+        if (!container) return;
+        const blocks = [];
+        paragraphWrapRefs.current.forEach((el, id) => {
+            if (!el) return;
+            blocks.push({
+                id,
+                top: el.offsetTop,
+                height: el.offsetHeight
+            });
+        });
+        blocks.sort((a, b) => a.top - b.top);
+        setMinimapBlocks(blocks);
+    }, [orderedChapterNodes.length, showMinimap]);
+
+    useEffect(() => {
         if (!openTypeMenuId) return;
         const handleClose = () => setOpenTypeMenuId(null);
         window.addEventListener('mousedown', handleClose);
@@ -334,7 +352,17 @@ const WritingPanel = () => {
                                 const defaultFontFamily = project?.default_font_family || 'Inter';
 
                                 return (
-                                    <div key={`paragraph-${node.id}`} className="group space-y-2">
+                                    <div
+                                        key={`paragraph-${node.id}`}
+                                        className="group space-y-2"
+                                        ref={(el) => {
+                                            if (el) {
+                                                paragraphWrapRefs.current.set(node.id, el);
+                                            } else {
+                                                paragraphWrapRefs.current.delete(node.id);
+                                            }
+                                        }}
+                                    >
                                         <div
                                             className={`relative rounded-xl transition-colors ${isActive ? 'ring-1 ring-theme-accent/40 bg-theme-accent/5' : ''}`}
                                             onClick={() => {
@@ -505,18 +533,14 @@ const WritingPanel = () => {
                             {(() => {
                                 const total = minimapScroll.total || 1;
                                 const scale = minimapHeight ? minimapHeight / total : 0;
-                                let cursor = 0;
-                                return orderedChapterNodes.map((node) => {
-                                    const textarea = paragraphRefs.current.get(node.id);
-                                    const height = (textarea?.scrollHeight || 24) + 24;
-                                    const top = cursor * scale;
-                                    const blockHeight = Math.max(6, height * scale);
-                                    cursor += height;
+                                return minimapBlocks.map((block) => {
+                                    const top = block.top * scale;
+                                    const height = Math.max(6, block.height * scale);
                                     return (
                                         <div
-                                            key={`mini-${node.id}`}
+                                            key={`mini-${block.id}`}
                                             className="absolute left-0 right-0 rounded-md bg-theme-text-muted/30"
-                                            style={{ top, height: blockHeight }}
+                                            style={{ top, height }}
                                         />
                                     );
                                 });

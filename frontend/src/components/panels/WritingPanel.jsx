@@ -32,6 +32,7 @@ const WritingPanel = () => {
     const [showMinimap, setShowMinimap] = useState(true);
     const [minimapHeight, setMinimapHeight] = useState(0);
     const [minimapScroll, setMinimapScroll] = useState({ top: 0, height: 0, total: 1 });
+    const [isMinimapDragging, setIsMinimapDragging] = useState(false);
     const scrollRef = useRef(null);
     const paragraphRefs = useRef(new Map());
     const minimapRef = useRef(null);
@@ -228,6 +229,26 @@ const WritingPanel = () => {
     }, []);
 
     useEffect(() => {
+        if (!isMinimapDragging) return;
+        const handleMove = (e) => {
+            const container = minimapRef.current;
+            const scroller = scrollRef.current;
+            if (!container || !scroller) return;
+            const rect = container.getBoundingClientRect();
+            const ratio = Math.min(Math.max((e.clientY - rect.top) / rect.height, 0), 1);
+            const nextTop = ratio * (scroller.scrollHeight - scroller.clientHeight);
+            scroller.scrollTo({ top: nextTop });
+        };
+        const handleUp = () => setIsMinimapDragging(false);
+        window.addEventListener('mousemove', handleMove);
+        window.addEventListener('mouseup', handleUp);
+        return () => {
+            window.removeEventListener('mousemove', handleMove);
+            window.removeEventListener('mouseup', handleUp);
+        };
+    }, [isMinimapDragging]);
+
+    useEffect(() => {
         if (!showSuggestions) return;
         if (!suggestionTargetId && activeBlock?.id) {
             setSuggestionTargetId(activeBlock.id);
@@ -255,6 +276,19 @@ const WritingPanel = () => {
                                 labelStyle={{ fontSize: '14px', fontWeight: 'bold', color: '#1F2937' }}
                             />
                         )}
+
+                        <button
+                            onClick={() => setShowMinimap(!showMinimap)}
+                            className="ml-2 text-[10px] font-bold uppercase tracking-widest text-theme-text-muted hover:text-theme-accent transition-colors flex items-center gap-2"
+                            title="Toggle Minimap"
+                        >
+                            <span className="grid grid-cols-2 gap-0.5">
+                                <span className="h-2 w-2 rounded-[3px] bg-theme-text-muted/60" />
+                                <span className="h-2 w-2 rounded-[3px] bg-theme-text-muted/60" />
+                                <span className="h-2 w-2 rounded-[3px] bg-theme-text-muted/60" />
+                            </span>
+                            Minimap
+                        </button>
                     </div>
                 </div>
 
@@ -451,23 +485,21 @@ const WritingPanel = () => {
                     </button>
                 )}
 
-                <button
-                    onClick={() => setShowMinimap(!showMinimap)}
-                    className="absolute top-6 right-40 z-40 bg-white/80 backdrop-blur border border-theme-text-muted/10 shadow-lg rounded-full px-3 py-2 text-xs font-semibold text-theme-text-muted hover:text-theme-accent hover:border-theme-accent/30 transition-colors flex items-center gap-2"
-                    title="Toggle Minimap"
-                >
-                    <span className="grid grid-cols-2 gap-0.5">
-                        <span className="h-2 w-2 rounded-[3px] bg-theme-text-muted/60" />
-                        <span className="h-2 w-2 rounded-[3px] bg-theme-text-muted/60" />
-                        <span className="h-2 w-2 rounded-[3px] bg-theme-text-muted/60" />
-                    </span>
-                    Minimap
-                </button>
-
                 {showMinimap && (
                     <div
                         ref={minimapRef}
-                        className="absolute top-20 right-6 bottom-24 w-20 bg-white/60 border border-theme-text-muted/10 rounded-2xl shadow-[0_12px_30px_rgba(0,0,0,0.08)] backdrop-blur-md z-30 overflow-hidden"
+                        className="absolute top-20 right-6 bottom-24 w-20 bg-white/60 border border-theme-text-muted/10 rounded-2xl shadow-[0_12px_30px_rgba(0,0,0,0.08)] backdrop-blur-md z-30 overflow-hidden cursor-pointer"
+                        onMouseDown={(e) => {
+                            e.preventDefault();
+                            setIsMinimapDragging(true);
+                            const container = minimapRef.current;
+                            const scroller = scrollRef.current;
+                            if (!container || !scroller) return;
+                            const rect = container.getBoundingClientRect();
+                            const ratio = Math.min(Math.max((e.clientY - rect.top) / rect.height, 0), 1);
+                            const nextTop = ratio * (scroller.scrollHeight - scroller.clientHeight);
+                            scroller.scrollTo({ top: nextTop });
+                        }}
                     >
                         <div className="relative w-full h-full px-2 py-3">
                             {(() => {

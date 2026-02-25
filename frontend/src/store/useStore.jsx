@@ -86,6 +86,7 @@ const useStore = create((set, get) => ({
     writingSuggestions: [],
     writingSuggestionsContext: {
         rag_context: [],
+        story_context: [],
         recent_paragraphs: [],
         related_characters: [],
         related_locations: []
@@ -275,6 +276,7 @@ const useStore = create((set, get) => ({
                 writingSuggestions: Array.isArray(res.data?.options) ? res.data.options : [],
                 writingSuggestionsContext: {
                     rag_context: Array.isArray(res.data?.rag_context) ? res.data.rag_context : [],
+                    story_context: Array.isArray(res.data?.story_context) ? res.data.story_context : [],
                     recent_paragraphs: Array.isArray(res.data?.recent_paragraphs) ? res.data.recent_paragraphs : [],
                     related_characters: Array.isArray(res.data?.related_characters) ? res.data.related_characters : [],
                     related_locations: Array.isArray(res.data?.related_locations) ? res.data.related_locations : []
@@ -286,6 +288,7 @@ const useStore = create((set, get) => ({
                 writingSuggestions: ["✨ [Error] Unable to fetch suggestions right now."],
                 writingSuggestionsContext: {
                     rag_context: [],
+                    story_context: [],
                     recent_paragraphs: [],
                     related_characters: [],
                     related_locations: []
@@ -300,6 +303,7 @@ const useStore = create((set, get) => ({
         writingSuggestions: [],
         writingSuggestionsContext: {
             rag_context: [],
+            story_context: [],
             recent_paragraphs: [],
             related_characters: [],
             related_locations: []

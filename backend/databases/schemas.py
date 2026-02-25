@@ -267,6 +267,15 @@ class RecentParagraphPreview(BaseModel):
         from_attributes = True
 
 
+class StoryParagraphPreview(BaseModel):
+    node_id: int
+    excerpt: str
+    score: float
+
+    class Config:
+        from_attributes = True
+
+
 class AIEnhanceResponse(BaseModel):
     original: str
     enhanced: str
@@ -275,6 +284,7 @@ class AIEnhanceResponse(BaseModel):
 class AISuggestResponse(BaseModel):
     options: List[str]
     rag_context: Optional[List[RAGParagraphPreview]] = None
+    story_context: Optional[List[StoryParagraphPreview]] = None
     recent_paragraphs: Optional[List[RecentParagraphPreview]] = None
     related_characters: Optional[List[str]] = None
     related_locations: Optional[List[str]] = None

@@ -6,6 +6,7 @@ from openai import OpenAI
 
 API_KEY = os.getenv("OPENAI_API_KEY") or os.getenv("OPENAI_API")
 SUGGEST_MODEL = os.getenv("OPENAI_SUGGEST_MODEL", "gpt-3.5-turbo")
+EMBED_MODEL = os.getenv("OPENAI_EMBED_MODEL", "text-embedding-3-small")
 client = OpenAI(api_key=API_KEY) if API_KEY else None
 
 TOKEN_PATTERN = re.compile(r"\b[\w']+\b", re.UNICODE)
@@ -18,6 +19,8 @@ MAX_PARAGRAPH_LOOKBACK = 200
 MAX_PARAGRAPH_EXCERPT = 220
 RECENT_PARAGRAPH_LIMIT = 3
 RELATED_ENTITY_LIMIT = 4
+STORY_RAG_LIMIT = 5
+STORY_RAG_CANDIDATES = 200
 
 
 def _tokenize(text: str) -> List[str]:
@@ -58,10 +61,33 @@ def _parse_numbered_response(text: str) -> List[str]:
     return lines[:3]
 
 
+def _cosine_similarity(a: List[float], b: List[float]) -> float:
+    if not a or not b or len(a) != len(b):
+        return 0.0
+    dot = sum(x * y for x, y in zip(a, b))
+    norm_a = sum(x * x for x in a) ** 0.5
+    norm_b = sum(y * y for y in b) ** 0.5
+    if norm_a == 0 or norm_b == 0:
+        return 0.0
+    return dot / (norm_a * norm_b)
+
+
+def _get_embedding(text: str) -> Optional[List[float]]:
+    if not client or not text:
+        return None
+    try:
+        response = client.embeddings.create(model=EMBED_MODEL, input=text)
+        return response.data[0].embedding
+    except Exception as e:
+        print(f"Embedding Error: {e}")
+        return None
+
+
 def _build_suggestion_prompt(
     context: str,
     recent_paragraphs: List[Dict[str, Any]],
     rag_paragraphs: List[Dict[str, Any]],
+    story_paragraphs: List[Dict[str, Any]],
     characters: List[str],
     locations: List[str],
 ) -> str:
@@ -84,6 +110,14 @@ def _build_suggestion_prompt(
             excerpt = paragraph.get("excerpt", "")
             formatted.append(f"{idx}. [{source} | score {score:.0f}] {excerpt}")
         sections.append("Relevant passages:\n" + "\n".join(formatted))
+
+    if story_paragraphs:
+        formatted = []
+        for idx, paragraph in enumerate(story_paragraphs, start=1):
+            score = paragraph.get("score", 0.0)
+            excerpt = paragraph.get("excerpt", "")
+            formatted.append(f"{idx}. [score {score:.3f}] {excerpt}")
+        sections.append("Related story paragraphs:\n" + "\n".join(formatted))
 
     if characters:
         sections.append(
@@ -129,6 +163,7 @@ def suggest_next(
     context: str,
     recent_paragraphs: Optional[List[Dict[str, Any]]] = None,
     rag_paragraphs: Optional[List[Dict[str, Any]]] = None,
+    story_paragraphs: Optional[List[Dict[str, Any]]] = None,
     characters: Optional[List[str]] = None,
     locations: Optional[List[str]] = None,
 ) -> List[str]:
@@ -137,10 +172,18 @@ def suggest_next(
 
     recent_paragraphs = recent_paragraphs or []
     rag_paragraphs = rag_paragraphs or []
+    story_paragraphs = story_paragraphs or []
     characters = characters or []
     locations = locations or []
 
-    prompt = _build_suggestion_prompt(context, recent_paragraphs, rag_paragraphs, characters, locations)
+    prompt = _build_suggestion_prompt(
+        context,
+        recent_paragraphs,
+        rag_paragraphs,
+        story_paragraphs,
+        characters,
+        locations,
+    )
 
     try:
         response = client.chat.completions.create(
@@ -189,6 +232,70 @@ def fetch_related_paragraphs(
                 "paragraph_id": paragraph.id,
                 "source": project_file.name,
                 "excerpt": _format_excerpt(paragraph.paragraph_text),
+                "score": float(score),
+            }
+        )
+
+    scored.sort(key=lambda item: item["score"], reverse=True)
+    return scored[:limit]
+
+
+def fetch_related_story_paragraphs(
+    node_id: int, db, limit: int = STORY_RAG_LIMIT
+) -> List[Dict[str, Any]]:
+    from ..databases import models
+
+    node = db.query(models.StoryNode).filter(models.StoryNode.id == node_id).first()
+    if not node:
+        return []
+
+    base_text = node.content or node.title or ""
+    if not base_text:
+        return []
+
+    chapters = (
+        db.query(models.Chapter)
+        .filter(models.Chapter.project_id == node.project_id)
+        .all()
+    )
+    chapter_order = {c.id: c.order_index for c in chapters}
+    current_order = chapter_order.get(node.chapter_id, 0)
+
+    eligible_chapter_ids = [
+        c.id for c in chapters if c.order_index <= current_order
+    ]
+
+    query = db.query(models.StoryNode).filter(
+        models.StoryNode.project_id == node.project_id,
+        models.StoryNode.id != node_id,
+    )
+    if eligible_chapter_ids:
+        query = query.filter(models.StoryNode.chapter_id.in_(eligible_chapter_ids))
+
+    candidates = (
+        query.order_by(models.StoryNode.created_at.desc())
+        .limit(STORY_RAG_CANDIDATES)
+        .all()
+    )
+
+    base_emb = _get_embedding(base_text)
+    base_set = set(_tokenize(base_text))
+    scored = []
+    for item in candidates:
+        text = item.content or item.title or ""
+        if not text:
+            continue
+        if base_emb is not None:
+            emb = _get_embedding(text)
+            score = _cosine_similarity(base_emb, emb) if emb else 0.0
+        else:
+            score = float(_similarity_score(base_set, text))
+        if score <= 0:
+            continue
+        scored.append(
+            {
+                "node_id": item.id,
+                "excerpt": _format_excerpt(text),
                 "score": float(score),
             }
         )

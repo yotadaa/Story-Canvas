@@ -206,6 +206,13 @@ const WritingPanel = () => {
         return () => window.removeEventListener('mousedown', handleClose);
     }, [openTypeMenuId]);
 
+    useEffect(() => {
+        if (!showSuggestions) return;
+        if (!suggestionTargetId && activeBlock?.id) {
+            setSuggestionTargetId(activeBlock.id);
+        }
+    }, [showSuggestions, suggestionTargetId, activeBlock]);
+
     return (
             <div className="flex h-full gap-0 bg-theme-bg1/40">
             {/* Main Editor Section */}
@@ -263,7 +270,7 @@ const WritingPanel = () => {
                         ) : null}
 
                         {/* Custom Block Editor */}
-                        <div className="relative py-4 space-y-4">
+                        <div className="relative py-4 space-y-2">
                             {orderedChapterNodes.map((node, index) => {
                                 const isActive = focusedNodeId === node.id;
                                 const blockType = NODE_TYPES.find((type) => type.value === node.type) || { label: node.type || 'Narration', color: '#94a3b8' };
@@ -463,7 +470,7 @@ const WritingPanel = () => {
 
                     <button
                         onClick={handleShowSuggestions}
-                        disabled={!suggestionTargetNode || writingSuggestionsLoading}
+                        disabled={!orderedChapterNodes.length || writingSuggestionsLoading}
                         className="w-full flex items-center justify-center gap-2 rounded-xl bg-theme-accent px-4 py-3 text-sm font-medium text-white transition hover:bg-theme-accent/90 disabled:opacity-50 shadow-sm"
                     >
                         {writingSuggestionsLoading ? 'Thinking...' : 'Inspire Me'}
@@ -546,6 +553,14 @@ const WritingPanel = () => {
 
                         {!writingSuggestionsLoading && showSuggestionContext && (
                             <div className="mt-8 pt-4 border-t border-theme-text-muted/10 space-y-5">
+                                {suggestionTargetNode && (
+                                    <div>
+                                        <h4 className="text-[10px] uppercase tracking-wider font-semibold text-theme-text-muted mb-3">Current Paragraph</h4>
+                                        <div className="bg-white/60 p-2 rounded border border-theme-text-muted/5">
+                                            <p className="text-[10px] leading-relaxed text-theme-text-muted line-clamp-3">{suggestionTargetNode.data?.content || 'No content.'}</p>
+                                        </div>
+                                    </div>
+                                )}
                                 {writingSuggestionsContext?.recent_paragraphs?.length > 0 && (
                                     <div>
                                         <h4 className="text-[10px] uppercase tracking-wider font-semibold text-theme-text-muted mb-3">Recent Paragraphs</h4>
@@ -572,6 +587,19 @@ const WritingPanel = () => {
                                                     </li>
                                                 );
                                             })}
+                                        </ul>
+                                    </div>
+                                )}
+
+                                {writingSuggestionsContext?.story_context?.length > 0 && (
+                                    <div>
+                                        <h4 className="text-[10px] uppercase tracking-wider font-semibold text-theme-text-muted mb-3">Related Story Paragraphs</h4>
+                                        <ul className="space-y-2">
+                                            {writingSuggestionsContext.story_context.map((context, idx) => (
+                                                <li key={`story-${context.node_id || idx}`} className="bg-white/60 p-2 rounded border border-theme-text-muted/5">
+                                                    <p className="text-[10px] leading-relaxed text-theme-text-muted line-clamp-2">{context.excerpt || 'No excerpt available.'}</p>
+                                                </li>
+                                            ))}
                                         </ul>
                                     </div>
                                 )}

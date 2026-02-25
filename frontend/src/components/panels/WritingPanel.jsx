@@ -1,4 +1,5 @@
 import React, { useMemo, useState, useRef, useEffect } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import { Sparkles, X } from 'lucide-react';
 import CustomTextArea from '../ui/CustomTextArea';
 import CustomSelect from '../ui/CustomSelect';
@@ -163,6 +164,16 @@ const WritingPanel = () => {
         clearWritingSuggestions();
     };
 
+    const handleToggleSuggestions = () => {
+        setShowSuggestions((prev) => {
+            const next = !prev;
+            if (next && !suggestionTargetId && activeBlock?.id) {
+                setSuggestionTargetId(activeBlock.id);
+            }
+            return next;
+        });
+    };
+
     const blockCount = orderedChapterNodes.length;
     const currentChapter = chapters.find(c => c.id === currentChapterId);
     const chapterOptions = chapters.map(c => ({ value: c.id, label: c.title }));
@@ -194,7 +205,7 @@ const WritingPanel = () => {
     }, [openTypeMenuId]);
 
     return (
-        <div className="flex h-full gap-0 bg-theme-bg1/40">
+            <div className="flex h-full gap-0 bg-theme-bg1/40">
             {/* Main Editor Section */}
             <div className="flex-1 flex flex-col h-full relative">
 
@@ -394,6 +405,21 @@ const WritingPanel = () => {
                     </div>
                 </div>
 
+                {!showSuggestions && (
+                    <button
+                        onClick={handleToggleSuggestions}
+                        className="absolute top-6 right-6 z-40 bg-white/80 backdrop-blur border border-theme-text-muted/10 shadow-lg rounded-full px-3 py-2 text-xs font-semibold text-theme-text-muted hover:text-theme-accent hover:border-theme-accent/30 transition-colors flex items-center gap-2"
+                        title="Open Suggestions"
+                    >
+                        <span className="grid grid-cols-2 gap-0.5">
+                            <span className="h-2 w-2 rounded-[3px] bg-theme-text-muted/60" />
+                            <span className="h-2 w-2 rounded-[3px] bg-theme-text-muted/60" />
+                            <span className="h-2 w-2 rounded-[3px] bg-theme-text-muted/60" />
+                        </span>
+                        Suggestions
+                    </button>
+                )}
+
                 {/* Floating action buttons */}
                 {blockCount > 0 && (
                     <div className="absolute bottom-8 right-8 flex flex-col gap-2 z-40">
@@ -417,8 +443,16 @@ const WritingPanel = () => {
                 )}
             </div>
 
-            <aside className="w-[320px] shrink-0 h-full border-l border-theme-text-muted/10 bg-white/50 backdrop-blur-md flex flex-col">
-                <div className="p-6">
+            <AnimatePresence>
+                {showSuggestions && (
+                    <motion.aside
+                        initial={{ width: 0, opacity: 0 }}
+                        animate={{ width: 320, opacity: 1 }}
+                        exit={{ width: 0, opacity: 0 }}
+                        transition={{ duration: 0.25, ease: 'easeOut' }}
+                        className="shrink-0 h-full border-l border-theme-text-muted/10 bg-white/50 backdrop-blur-md flex flex-col overflow-hidden"
+                    >
+                        <div className="p-6">
                     <div className="flex items-center gap-2 mb-2">
                         <Sparkles size={18} className="text-theme-accent" />
                         <h3 className="text-sm font-semibold text-theme-text">AI Writing Assistant</h3>
@@ -439,14 +473,26 @@ const WritingPanel = () => {
                     )}
                 </div>
 
-                {showSuggestions && (
-                    <div className="flex-1 overflow-y-auto px-6 pb-6">
-                        <div className="flex items-center justify-between mb-4 pb-2 border-b border-theme-text-muted/10">
-                            <h4 className="text-xs uppercase tracking-wider font-semibold text-theme-text">Suggestions</h4>
-                            <button onClick={handleCloseSuggestions} className="text-theme-text-muted hover:text-theme-accent p-1 rounded-md hover:bg-theme-text-muted/10 transition-colors">
-                                <X size={14} />
-                            </button>
-                        </div>
+                        <div className="flex-1 overflow-y-auto px-6 pb-6">
+                            <div className="flex items-center justify-between mb-4 pb-2 border-b border-theme-text-muted/10">
+                                <h4 className="text-xs uppercase tracking-wider font-semibold text-theme-text">Suggestions</h4>
+                                <div className="flex items-center gap-2">
+                                    <button
+                                        onClick={handleToggleSuggestions}
+                                        className="text-theme-text-muted hover:text-theme-accent p-1 rounded-md hover:bg-theme-text-muted/10 transition-colors"
+                                        title="Close Suggestions"
+                                    >
+                                        <span className="grid grid-cols-2 gap-0.5">
+                                            <span className="h-2 w-2 rounded-[3px] bg-theme-text-muted/70" />
+                                            <span className="h-2 w-2 rounded-[3px] bg-theme-text-muted/70" />
+                                            <span className="h-2 w-2 rounded-[3px] bg-theme-text-muted/70" />
+                                        </span>
+                                    </button>
+                                    <button onClick={handleCloseSuggestions} className="text-theme-text-muted hover:text-theme-accent p-1 rounded-md hover:bg-theme-text-muted/10 transition-colors">
+                                        <X size={14} />
+                                    </button>
+                                </div>
+                            </div>
 
                         {suggestionTargetNode && (
                             <div className="mb-6 p-3 rounded-lg bg-theme-accent/5 border border-theme-accent/10">
@@ -548,10 +594,10 @@ const WritingPanel = () => {
                                 )}
                             </div>
                         )}
-                    </div>
-                )
-                }
-            </aside >
+                        </div>
+                    </motion.aside>
+                )}
+            </AnimatePresence>
         </div >
     );
 };

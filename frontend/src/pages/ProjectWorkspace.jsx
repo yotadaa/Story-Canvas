@@ -21,6 +21,7 @@ const ProjectWorkspace = () => {
     const { fetchProjectData, activeTab, setActiveTab, logout, project } = useStore();
     const [showProfileMenu, setShowProfileMenu] = useState(false);
     const [isHeaderHidden, setIsHeaderHidden] = useState(false);
+    const [showSidebar, setShowSidebar] = useState(true);
 
     React.useEffect(() => {
         if (projectId) {
@@ -81,6 +82,18 @@ const ProjectWorkspace = () => {
                         </div>
 
                         <div className="flex gap-3 items-center">
+                            <button
+                                onClick={() => setShowSidebar(!showSidebar)}
+                                className="text-theme-text-muted hover:text-theme-accent bg-white/10 hover:bg-white/20 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors flex items-center gap-2"
+                                title="Toggle Menu"
+                            >
+                                <span className="grid grid-cols-2 gap-0.5">
+                                    <span className="h-2 w-2 rounded-[3px] bg-theme-text-muted/70" />
+                                    <span className="h-2 w-2 rounded-[3px] bg-theme-text-muted/70" />
+                                    <span className="h-2 w-2 rounded-[3px] bg-theme-text-muted/70" />
+                                </span>
+                                Menu
+                            </button>
                             <motion.button
                                 whileHover={{ scale: 1.02 }}
                                 whileTap={{ scale: 0.98 }}
@@ -193,6 +206,23 @@ const ProjectWorkspace = () => {
                             </motion.div>
 
                             <motion.div
+                                initial={{ y: -20, opacity: 0 }}
+                                animate={{ y: 0, opacity: 1 }}
+                            >
+                                <button
+                                    onClick={() => setShowSidebar(!showSidebar)}
+                                    className="h-10 px-4 bg-theme-node backdrop-blur-md rounded-xl shadow-lg border border-white/20 text-[10px] font-bold text-theme-text-muted hover:text-theme-accent transition-all hover:scale-105 flex items-center gap-2 theme-panel"
+                                >
+                                    <span className="grid grid-cols-2 gap-0.5">
+                                        <span className="h-2 w-2 rounded-[3px] bg-theme-text-muted/70" />
+                                        <span className="h-2 w-2 rounded-[3px] bg-theme-text-muted/70" />
+                                        <span className="h-2 w-2 rounded-[3px] bg-theme-text-muted/70" />
+                                    </span>
+                                    MENU
+                                </button>
+                            </motion.div>
+
+                            <motion.div
                                 initial={{ x: 100, opacity: 0 }}
                                 animate={{ x: 0, opacity: 1 }}
                                 className="flex flex-col items-end gap-2"
@@ -243,7 +273,19 @@ const ProjectWorkspace = () => {
             </AnimatePresence>
 
             <div className="flex-1 w-full relative flex h-full overflow-hidden">
-                <Sidebar />
+                <AnimatePresence>
+                    {showSidebar && (
+                        <motion.div
+                            initial={{ x: -24, opacity: 0 }}
+                            animate={{ x: 0, opacity: 1 }}
+                            exit={{ x: -24, opacity: 0 }}
+                            transition={{ duration: 0.25, ease: 'easeOut' }}
+                            className="shrink-0"
+                        >
+                            <Sidebar />
+                        </motion.div>
+                    )}
+                </AnimatePresence>
 
                 <main className={`flex-1 w-full relative h-[calc(100vh-${isHeaderHidden ? '0' : '53'}px)] transition-all duration-300`}>
                     {activeTab === 'canvas' && (
@@ -292,6 +334,21 @@ const ProjectWorkspace = () => {
 
             <AISuggestionModal /> {/* Added AISuggestionModal */}
             <BubbleSettingsModal />
+
+            {!showSidebar && (
+                <button
+                    onClick={() => setShowSidebar(true)}
+                    className="fixed left-4 bottom-6 z-50 bg-theme-node/80 backdrop-blur border border-white/20 shadow-lg rounded-full px-3 py-2 text-xs font-semibold text-theme-text-muted hover:text-theme-accent transition-colors flex items-center gap-2"
+                    title="Open Menu"
+                >
+                    <span className="grid grid-cols-2 gap-0.5">
+                        <span className="h-2 w-2 rounded-[3px] bg-theme-text-muted/70" />
+                        <span className="h-2 w-2 rounded-[3px] bg-theme-text-muted/70" />
+                        <span className="h-2 w-2 rounded-[3px] bg-theme-text-muted/70" />
+                    </span>
+                    Menu
+                </button>
+            )}
         </motion.div>
     );
 };

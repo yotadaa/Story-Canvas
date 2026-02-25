@@ -69,15 +69,17 @@ const ProjectWorkspace = () => {
                         exit={{ y: -100, opacity: 0 }}
                         className="bg-theme-sidebar backdrop-blur-xl px-6 py-2 shadow-[0_4px_30px_rgba(0,0,0,0.05)] z-50 flex justify-between items-center border-b border-white/20 relative shrink-0"
                     >
-                        <div className="flex items-center gap-4">
-                            <Link to="/" className="text-gray-400 hover:text-blue-600 transition-colors flex items-center justify-center p-1.5 rounded-full hover:bg-blue-50">
+                        <div className="flex items-center gap-4 flex-1 overflow-hidden max-w-xl">
+                            <Link to="/" className="text-gray-400 hover:text-blue-600 transition-colors flex items-center justify-center p-1.5 rounded-full hover:bg-blue-50 shrink-0">
                                 <ChevronLeft size={20} />
                             </Link>
-                            <div>
-                                <h1 className="text-lg font-bold text-theme-text tracking-tight leading-none">
+                            <div className="flex-1 min-w-0 pr-4">
+                                <h1 className="text-lg font-bold text-theme-text tracking-tight leading-none truncate">
                                     {projectTitle}
                                 </h1>
-                                <span className="text-[10px] text-theme-text-muted font-medium tracking-wide">{projectSubtitle}</span>
+                                <span className="text-[10px] text-theme-text-muted font-medium tracking-wide truncate block">
+                                    {projectSubtitle}
+                                </span>
                             </div>
                         </div>
 
@@ -163,13 +165,13 @@ const ProjectWorkspace = () => {
 
                             <div className="h-6 w-px bg-gray-200 mx-1" />
 
-                                <button
-                                    onClick={() => setIsHeaderHidden(true)}
-                                    className="text-theme-text-muted hover:text-theme-text p-1.5 hover:bg-white/10 rounded-lg transition-all"
-                                    title="Hide Header"
-                                >
-                                    <motion.div animate={{ rotate: 180 }}>
-                                        <ChevronLeft size={18} className="rotate-90" />
+                            <button
+                                onClick={() => setIsHeaderHidden(true)}
+                                className="text-theme-text-muted hover:text-theme-text p-1.5 hover:bg-white/10 rounded-lg transition-all"
+                                title="Hide Header"
+                            >
+                                <motion.div animate={{ rotate: 180 }}>
+                                    <ChevronLeft size={18} className="rotate-90" />
                                 </motion.div>
                             </button>
                         </div>

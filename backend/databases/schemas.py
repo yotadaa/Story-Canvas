@@ -287,6 +287,10 @@ class AIEnhanceResponse(BaseModel):
     enhanced: str
 
 
+class AISuggestRequest(BaseModel):
+    instruction: Optional[str] = None
+
+
 class AISuggestResponse(BaseModel):
     options: List[str]
     rag_context: Optional[List[RAGParagraphPreview]] = None
@@ -294,3 +298,31 @@ class AISuggestResponse(BaseModel):
     recent_paragraphs: Optional[List[RecentParagraphPreview]] = None
     related_characters: Optional[List[str]] = None
     related_locations: Optional[List[str]] = None
+
+
+class OnboardingQAPair(BaseModel):
+    question: str
+    answer: str
+
+
+class OnboardingRequest(BaseModel):
+    previous_qa: List[OnboardingQAPair] = []
+
+
+class OnboardingQuestionResponse(BaseModel):
+    question: str
+    options: List[str]
+
+
+class OnboardingCharacterSchema(BaseModel):
+    name: str
+    role: str
+    description: str
+    personality: str
+    goals: str
+
+
+class OnboardingSummaryResponse(BaseModel):
+    title: str
+    description: str
+    characters: List[OnboardingCharacterSchema]

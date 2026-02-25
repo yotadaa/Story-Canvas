@@ -1,83 +1,37 @@
 # Workflow Checkpoint
 
 ## Current State
-Phase: Writing Panel overhaul + AI RAG context expansion + pgvector migration in progress.
+Phase: Final stabilization of Project Onboarding Wizard and AI Context (RAG) expansions. The core functionality is working and bugs from the recent RAG/Onboarding integration are resolved.
 
-## Summary
-- Writing panel no longer uses Yoopta; now a custom paragraph-based editor with node-per-paragraph.
-- AI suggestion flow expanded with multiple context sources (recent paragraphs, RAG file context, story paragraphs across chapters, related characters/places).
-- Suggestion UI now includes preview, replace/append actions, context modal, minimap, and improved scroll handling.
-- Backend now supports pgvector embeddings with batch embedding caching and DB persistence.
-- Sidebar/menu and suggestion panel can be toggled with animated UI controls.
+## Summary of Recent Achievements
+- Fixed critical bugs in the Project Onboarding Wizard regarding payload structure and state management.
+- Improved the Onboarding UI to prevent text overflow and overlapping layouts via robust Tailwind classes.
+- Ensured AI prompts strictly adhere to the author's defined language.
+- Expanded AI Suggestion Context (RAG) to effectively handle "cold start" (empty paragraph) scenarios by injecting project metadata rather than relying strictly on text matching.
+- Auto-generation of Chapter 1 and a starting narration node is now fully integrated into the summary save process.
 
 ## Completed Items (Detailed)
 
-### Writing Panel (Frontend)
-- Replaced Yoopta with custom paragraph editor:
-  - Each paragraph = one node.
-  - Enter creates a new node.
-  - Backspace on empty paragraph deletes node.
-- Mentions:
-  - `@` autocomplete for characters/places.
-  - Tab/Enter to apply; `@` removed.
-  - Hover shows preview, text cursor retained.
-  - Highlight style simplified (no padding/gap).
-- Paragraph UX:
-  - Active paragraph highlighted with theme accent (no indentation shift).
-  - Inline “Add another paragraph” between nodes.
-  - Bottom spacing increased so final add button isn’t pinned to screen edge.
-- Suggestions panel:
-  - Preview shows active paragraph target.
-  - Inspire Me triggers same handler as paragraph icon.
-  - Replace/Append buttons for each suggestion (short labels).
-  - Confirmation modal if suggestion is generating and user triggers another request.
-  - Context modal (global overlay, centered) with detailed sources.
-- Scroll:
-  - Scroll position persisted per project/chapter in localStorage.
-  - Scroll to Top / Bottom buttons.
-- Minimap:
-  - Toggle in header.
-  - Right-side minimap reflects actual paragraph DOM positions.
-  - Click/drag minimap to scroll.
+### Project Onboarding Wizard
+- **API & Payload Fixes**: Resolved `AxiosError: 405` by correctly injecting `project_id` into the `/characters/` POST payload. Fixed the character creation payload to correctly nest `role`, `personality`, and `goals` inside the `personality_json` object.
+- **State Management**: Fixed `TypeError: updateProject is not a function` by calling the correct `updateProjectSettings` Zustand store action. Replaced the undefined `fetchCharacters` fallback with `fetchProjectData`.
+- **UI Improvements**: Addressed UI overlaps in `CustomTextArea` (Synopsis) and header descriptions by adding `overflow-y-auto`, `truncate`, and `max-w-xl`.
+- **Starting Narrative**: Integrated logic in `ProjectOnboardingModal.jsx` to automatically create "Chapter 1" and the initial `narration` node using `starting_narrative` output from the AI. Fallbacks to `description` or default text if missing. Addressed `ValidationError` (422) by correcting payload keys to `pos_x` and `pos_y`.
+- **AI Prompt Language Constraints**: Updated AI prompts to firmly instruct the model to match the exact language used in previous Q&A steps.
+- **Max Tokens Issue**: Increased `max_tokens` for the summary LLM request to 2500 to prevent JSON truncation issues when generating detailed properties and character relationships.
 
-### AI Suggestion Context (Backend)
-- Context sources now include:
-  - Current paragraph (scope restricted).
-  - Recent paragraphs (same chapter).
-  - RAG file paragraphs (top 5 similarity).
-  - Story paragraphs across chapters up to current chapter (vector similarity).
-  - Related characters and locations (scored by similarity + metadata).
-- Prompt enforces:
-  - Suggestions only for current paragraph.
-  - No copying from other paragraphs.
-- Response payload extended:
-  - `recent_paragraphs`, `rag_context`, `story_context`, `related_characters`, `related_locations`.
-- Debug logging prints all context before LLM call.
-- Suggestion model default now `gpt-4o-mini`.
-
-### pgvector Migration + Embedding Cache
-- Added pgvector dependency and migration:
-  - `story_nodes.embedding_vector` (Vector 1536).
-  - `file_paragraphs.embedding_vector` (Vector 1536).
-  - `CREATE EXTENSION vector` in migration.
-- Embedding cache:
-  - If embedding exists, reuse.
-  - Batch embeddings for candidates missing embeddings.
-  - Persist embeddings to DB.
-
-### Chapters Panel
-- Added quick “Open in Writing” button (distinct icon) to jump to Writing panel with selected chapter.
-
-### Cleanup
-- Removed tracked `__pycache__` files from repo.
+### AI RAG Context Enhancements & "Inspire Me" feature
+- **Issue Identified**: The contextual UI Modal "Inspire Me" failed to display relevant Characters/Locations when the user requested suggestions on an empty paragraph, because the mathematical similarity score was naturally `0`.
+- **AI Router & Service Fixes**:
+  - Unblocked items with a similarity score of `<= 0` from being filtered out in `gather_characters_summary` and `gather_locations_summary`. They are now sorted and the top `limit` are kept, ensuring context isn't blanked out for small projects or empty scenes.
+  - Plumbed `project.title` and `project.description` down from the `suggest_node` and `suggest_chapter_start` FastAPI routers into the `_build_suggestion_prompt` functions to provide macro-level context to the AI.
 
 ## Known Issues / TODO
-- Need pgvector installed on new devices before migration (`postgresql-<ver>-pgvector`).
-- RAG still uses Python cosine similarity; optional next step is native pgvector similarity query for performance.
-- Ensure migration is applied on all environments.
+- Needs rigorous end-to-end user flow testing across various project sizes to validate performance limits of the expanded RAG context.
+- Validate the embedding backfill stability on production datasets.
+- Fine-tune character photo upload from Writing panel if any edge cases arise.
 
 ## Next Steps
-1. Add native pgvector similarity queries for file and story paragraph retrieval.
-2. Create scripts to backfill embeddings for existing nodes and file paragraphs.
-3. Add error handling/UX feedback for failed AI requests in frontend.
-4. Validate suggestion context relevance across long projects.
+- Verify that Phase 4 Polish tasks (Theme Motion Settings, Background Styles) are completely addressed and deployable.
+- Continue monitoring AI suggestion latency with the added project description payloads.
+- Ensure Vite migration build processes flawlessly for production deployment.

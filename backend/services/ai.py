@@ -355,8 +355,6 @@ def suggest_chapter_start(
         return FALLBACK_SUGGESTIONS
 
 
-
-
 # ─── Deep Reasoning Orchestration Pipeline ───────────────────────────────────
 #
 # Architecture: workflow/thinking/arichitecture.md
@@ -420,6 +418,7 @@ def _run_intent_analyzer(
 
 # ── Module 2: Complexity Estimator ────────────────────────────────────────────
 
+
 def _estimate_complexity(
     intent_text: str,
     context: str,
@@ -450,8 +449,15 @@ def _estimate_complexity(
 
     # 3. Intent depth signals
     depth_keywords = [
-        "moral", "dilem", "conflict", "tension", "consequence",
-        "motivasi", "dilema", "konflik", "ketegangan",
+        "moral",
+        "dilem",
+        "conflict",
+        "tension",
+        "consequence",
+        "motivasi",
+        "dilema",
+        "konflik",
+        "ketegangan",
     ]
     intent_lower = intent_text.lower()
     matched = sum(1 for kw in depth_keywords if kw in intent_lower)
@@ -486,7 +492,8 @@ def _estimate_complexity(
     return {
         "score": round(score, 2),
         "mode": mode,
-        "rationale": (", ".join(reasons) if reasons else "baseline task") + f" → score {round(score, 2):.2f}",
+        "rationale": (", ".join(reasons) if reasons else "baseline task")
+        + f" → score {round(score, 2):.2f}",
     }
 
 
@@ -626,11 +633,12 @@ _SYNTHESIZER_TEMPLATE = (
     "Reasoning summary:\n{execution}\n\n"
     "Validator notes:\n{validation}\n\n"
     "Original intent:\n{intent}\n\n"
+    "Original story context (for language reference):\n{context}\n\n"
     "Rules:\n"
     "- Each idea: max 2 sentences, concrete and actionable\n"
     "- Ideas must be distinct from each other\n"
     "- No reasoning or explanation — only the ideas\n"
-    "- Write in the exact language of the story context\n"
+    "- CRITICAL: Detect the language of 'Original story context' and write ALL ideas in that exact language\n"
     "- End with exactly:\nIDEAS:\n1. ...\n2. ...\n3. ..."
 )
 
@@ -639,11 +647,13 @@ def _run_synthesizer(
     intent_text: str,
     execution_text: str,
     validation_text: str,
+    context: str = "",
 ) -> List[str]:
     prompt = _SYNTHESIZER_TEMPLATE.format(
         intent=intent_text[:200],
         execution=execution_text[:400],
         validation=validation_text[:200],
+        context=context.strip()[:300] if context else "(not provided)",
     )
     resp = client.chat.completions.create(
         model=SUGGEST_MODEL,
@@ -657,6 +667,7 @@ def _run_synthesizer(
     full = resp.choices[0].message.content.strip()
     # Parse IDEAS section
     import re as _re
+
     split = _re.split(r"\nIDEAS\s*:\s*\n", full, maxsplit=1, flags=_re.IGNORECASE)
     ideas_raw = split[1].strip() if len(split) == 2 else full
     ideas = _parse_numbered_response(ideas_raw)
@@ -688,6 +699,7 @@ def _run_light_reasoning(
 ) -> tuple:
     """Returns (reasoning_text, ideas_list)."""
     import re as _re
+
     prompt = _LIGHT_TEMPLATE.format(
         intent=intent_text[:300],
         context=context.strip()[:500],
@@ -705,7 +717,11 @@ def _run_light_reasoning(
     split = _re.split(r"\nIDEAS\s*:\s*\n", full, maxsplit=1, flags=_re.IGNORECASE)
     reasoning = split[0].strip() if len(split) == 2 else ""
     ideas_raw = split[1].strip() if len(split) == 2 else full
-    ideas = _parse_numbered_response(ideas_raw) or _parse_numbered_response(full) or FALLBACK_SUGGESTIONS
+    ideas = (
+        _parse_numbered_response(ideas_raw)
+        or _parse_numbered_response(full)
+        or FALLBACK_SUGGESTIONS
+    )
     return reasoning, ideas
 
 
@@ -740,10 +756,24 @@ def suggest_next_thinking(
     locations = locations or []
 
     if not client:
-        yield _step("intent_analyzer", "Intent Analyzer", "[Mock] Analysing narrative intent...")
-        yield _step("complexity_estimator", "Complexity Estimator", "Score: 0.70 → Deep Reasoning Mode")
-        yield _step("reasoning_planner", "Reasoning Planner", "[Mock] Planning reasoning axes...")
-        yield _step("reasoning_executor", "Reasoning Executor", "[Mock] Reasoning through axes...")
+        yield _step(
+            "intent_analyzer", "Intent Analyzer", "[Mock] Analysing narrative intent..."
+        )
+        yield _step(
+            "complexity_estimator",
+            "Complexity Estimator",
+            "Score: 0.70 → Deep Reasoning Mode",
+        )
+        yield _step(
+            "reasoning_planner",
+            "Reasoning Planner",
+            "[Mock] Planning reasoning axes...",
+        )
+        yield _step(
+            "reasoning_executor",
+            "Reasoning Executor",
+            "[Mock] Reasoning through axes...",
+        )
         yield _step("validator", "Validator / Critic", "✓ All goals addressed.")
         yield _step("synthesizer", "Response Synthesizer", "")
         yield _step("output", "output", "\n".join(FALLBACK_SUGGESTIONS))
@@ -752,7 +782,9 @@ def suggest_next_thinking(
     # ── MODULE 1: Intent Analyzer ─────────────────────────────────────────────
     yield _step("intent_analyzer", "Intent Analyzer", "")
     try:
-        intent_text = _run_intent_analyzer(context, characters, project_title, instruction)
+        intent_text = _run_intent_analyzer(
+            context, characters, project_title, instruction
+        )
     except Exception as e:
         yield _step("intent_analyzer", "Intent Analyzer", f"⚠ Error: {e}")
         intent_text = "Generate story continuation ideas that develop characters and advance plot."
@@ -773,7 +805,11 @@ def suggest_next_thinking(
     # ── ADAPTIVE ROUTING ──────────────────────────────────────────────────────
     if mode == "direct":
         # Complexity too low — skip to direct suggestion
-        yield _step("routing", "Adaptive Router", "Direct Mode activated — complexity below threshold. Skipping deep reasoning.")
+        yield _step(
+            "routing",
+            "Adaptive Router",
+            "Direct Mode activated — complexity below threshold. Skipping deep reasoning.",
+        )
         try:
             direct_prompt = (
                 f"Story context:\n{context.strip()}\n\n"
@@ -787,10 +823,17 @@ def suggest_next_thinking(
                 max_tokens=300,
             )
             import re as _re
+
             full = resp.choices[0].message.content.strip()
-            split = _re.split(r"\nIDEAS\s*:\s*\n", full, maxsplit=1, flags=_re.IGNORECASE)
+            split = _re.split(
+                r"\nIDEAS\s*:\s*\n", full, maxsplit=1, flags=_re.IGNORECASE
+            )
             ideas_raw = split[1].strip() if len(split) == 2 else full
-            direct_ideas = _parse_numbered_response(ideas_raw) or _parse_numbered_response(full) or FALLBACK_SUGGESTIONS
+            direct_ideas = (
+                _parse_numbered_response(ideas_raw)
+                or _parse_numbered_response(full)
+                or FALLBACK_SUGGESTIONS
+            )
         except Exception as e:
             direct_ideas = FALLBACK_SUGGESTIONS
         yield _step("output", "output", "\n".join(direct_ideas[:3]))
@@ -798,7 +841,11 @@ def suggest_next_thinking(
 
     if mode == "light":
         # Light Reasoning: single combined Planner+Executor call
-        yield _step("routing", "Adaptive Router", "Light Reasoning Mode — moderate complexity. Combined reasoning activated.")
+        yield _step(
+            "routing",
+            "Adaptive Router",
+            "Light Reasoning Mode — moderate complexity. Combined reasoning activated.",
+        )
         yield _step("reasoning_planner", "Reasoning Planner", "")
         yield _step("reasoning_executor", "Reasoning Executor", "")
         try:
@@ -807,15 +854,31 @@ def suggest_next_thinking(
             yield _step("reasoning_executor", "Reasoning Executor", f"⚠ Error: {e}")
             yield _step("output", "output", "\n".join(FALLBACK_SUGGESTIONS))
             return
-        yield _step("reasoning_planner", "Reasoning Planner", "Light reasoning: plan and execution combined.")
-        yield _step("reasoning_executor", "Reasoning Executor", reasoning_text or "Reasoning completed.")
-        yield _step("validator", "Validator / Critic", "✓ Light reasoning validated.\n✓ Ideas align with intent.")
+        yield _step(
+            "reasoning_planner",
+            "Reasoning Planner",
+            "Light reasoning: plan and execution combined.",
+        )
+        yield _step(
+            "reasoning_executor",
+            "Reasoning Executor",
+            reasoning_text or "Reasoning completed.",
+        )
+        yield _step(
+            "validator",
+            "Validator / Critic",
+            "✓ Light reasoning validated.\n✓ Ideas align with intent.",
+        )
         yield _step("synthesizer", "Response Synthesizer", "")
         yield _step("output", "output", "\n".join(light_ideas[:3]))
         return
 
     # ── DEEP REASONING (complexity > 0.6) ────────────────────────────────────
-    yield _step("routing", "Adaptive Router", "Deep Reasoning Mode — high complexity. Full pipeline activated.")
+    yield _step(
+        "routing",
+        "Adaptive Router",
+        "Deep Reasoning Mode — high complexity. Full pipeline activated.",
+    )
 
     # ── MODULE 3: Reasoning Planner ───────────────────────────────────────────
     yield _step("reasoning_planner", "Reasoning Planner", "")
@@ -849,16 +912,23 @@ def suggest_next_thinking(
     # ── MODULE 6: Response Synthesizer ────────────────────────────────────────
     yield _step("synthesizer", "Response Synthesizer", "")
     try:
-        final_ideas = _run_synthesizer(intent_text, execution_text, validation_text)
+        final_ideas = _run_synthesizer(
+            intent_text, execution_text, validation_text, context=context
+        )
     except Exception as e:
         yield _step("synthesizer", "Response Synthesizer", f"⚠ Synthesis error: {e}")
         final_ideas = FALLBACK_SUGGESTIONS
 
-    yield _step("synthesizer", "Response Synthesizer", "Ideas synthesized from validated reasoning.")
+    yield _step(
+        "synthesizer",
+        "Response Synthesizer",
+        "Ideas synthesized from validated reasoning.",
+    )
     yield _step("output", "output", "\n".join(final_ideas[:3]))
 
 
 # ── Chapter variant (same pipeline, adapted context) ──────────────────────────
+
 
 def suggest_chapter_start_thinking(
     chapter_title: str,
@@ -881,15 +951,22 @@ def suggest_chapter_start_thinking(
     if chapter_title and chapter_title != "Untitled Chapter":
         parts.append(f"New chapter: {chapter_title}")
     if recent_paragraphs:
-        excerpts = [p.get("excerpt", "") for p in recent_paragraphs[-3:] if p.get("excerpt")]
+        excerpts = [
+            p.get("excerpt", "") for p in recent_paragraphs[-3:] if p.get("excerpt")
+        ]
         if excerpts:
-            parts.append("End of previous chapter:\n" + "\n".join(f"- {e}" for e in excerpts))
+            parts.append(
+                "End of previous chapter:\n" + "\n".join(f"- {e}" for e in excerpts)
+            )
     context = "\n\n".join(parts)
 
     # Delegate to full pipeline with chapter-adapted instruction
     chapter_instruction = (
         f"Generate ideas for the OPENING of chapter '{chapter_title}'. "
-        + (instruction or "Focus on a strong hook that continues from the previous chapter.")
+        + (
+            instruction
+            or "Focus on a strong hook that continues from the previous chapter."
+        )
     )
 
     yield from suggest_next_thinking(
@@ -903,8 +980,6 @@ def suggest_chapter_start_thinking(
         project_title=project_title,
         project_description=project_description,
     )
-
-
 
 
 def fetch_related_paragraphs(

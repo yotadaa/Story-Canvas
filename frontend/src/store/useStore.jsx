@@ -356,7 +356,10 @@ const useStore = create((set, get) => ({
                             // Module output — fill the matching empty placeholder or push new
                             set(state => {
                                 const steps = [...state.thinkingSteps];
-                                const idx = steps.findLastIndex(s => s.step === parsed.step && s.content === '');
+                                let idx = -1;
+                                for (let i = steps.length - 1; i >= 0; i--) {
+                                    if (steps[i].step === parsed.step && steps[i].content === '') { idx = i; break; }
+                                }
                                 if (idx >= 0) {
                                     steps[idx] = { step: parsed.step, label: parsed.label || steps[idx].label, content: parsed.content };
                                 } else {
@@ -426,7 +429,10 @@ const useStore = create((set, get) => ({
                         } else if (parsed.step && parsed.content) {
                             set(state => {
                                 const steps = [...state.thinkingSteps];
-                                const idx = steps.findLastIndex(s => s.step === parsed.step && s.content === '');
+                                let idx = -1;
+                                for (let i = steps.length - 1; i >= 0; i--) {
+                                    if (steps[i].step === parsed.step && steps[i].content === '') { idx = i; break; }
+                                }
                                 if (idx >= 0) {
                                     steps[idx] = { step: parsed.step, label: parsed.label || steps[idx].label, content: parsed.content };
                                 } else {

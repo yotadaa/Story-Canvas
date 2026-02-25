@@ -1,9 +1,9 @@
-\"\"\"add pgvector embeddings
+"""add pgvector embeddings
 
 Revision ID: 4b6a1a8b2d2f
 Revises: 3929399d4eea
 Create Date: 2026-02-25 21:58:00.000000
-\"\"\"
+"""
 
 from alembic import op
 import sqlalchemy as sa

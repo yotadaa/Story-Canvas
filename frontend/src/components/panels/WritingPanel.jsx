@@ -28,6 +28,7 @@ const WritingPanel = () => {
     const [suggestionTargetId, setSuggestionTargetId] = useState(null);
     const [showSuggestions, setShowSuggestions] = useState(false);
     const [openTypeMenuId, setOpenTypeMenuId] = useState(null);
+    const [showSuggestionContext, setShowSuggestionContext] = useState(false);
     const scrollRef = useRef(null);
     const paragraphRefs = useRef(new Map());
 
@@ -156,6 +157,7 @@ const WritingPanel = () => {
         setFocusedNodeId(targetNode.id);
         setSuggestionTargetId(targetNode.id);
         setShowSuggestions(true);
+        setShowSuggestionContext(false);
         await fetchWritingSuggestions(nodeId);
     };
 
@@ -478,6 +480,13 @@ const WritingPanel = () => {
                                 <h4 className="text-xs uppercase tracking-wider font-semibold text-theme-text">Suggestions</h4>
                                 <div className="flex items-center gap-2">
                                     <button
+                                        onClick={() => setShowSuggestionContext((prev) => !prev)}
+                                        className="text-theme-text-muted hover:text-theme-accent text-[10px] uppercase tracking-widest px-2 py-1 rounded-md hover:bg-theme-text-muted/10 transition-colors"
+                                        title="Toggle Considerations"
+                                    >
+                                        {showSuggestionContext ? 'Hide Context' : 'Show Context'}
+                                    </button>
+                                    <button
                                         onClick={handleToggleSuggestions}
                                         className="text-theme-text-muted hover:text-theme-accent p-1 rounded-md hover:bg-theme-text-muted/10 transition-colors"
                                         title="Close Suggestions"
@@ -535,7 +544,7 @@ const WritingPanel = () => {
                             )}
                         </div>
 
-                        {!writingSuggestionsLoading && (
+                        {!writingSuggestionsLoading && showSuggestionContext && (
                             <div className="mt-8 pt-4 border-t border-theme-text-muted/10 space-y-5">
                                 {writingSuggestionsContext?.recent_paragraphs?.length > 0 && (
                                     <div>

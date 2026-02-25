@@ -228,6 +228,7 @@ const WritingPanel = () => {
                                                 onChange={(e) => updateNodeData(node.id, { content: e.target.value })}
                                                 onEnter={() => handleAddParagraph(node)}
                                                 onFocus={() => setFocusedNodeId(node.id)}
+                                                spellCheck={false}
                                                 overlayInteractive={!isActive}
                                                 onOverlayClick={() => {
                                                     setFocusedNodeId(node.id);

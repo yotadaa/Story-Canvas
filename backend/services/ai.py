@@ -436,6 +436,7 @@ def _run_intent_analyzer(
     instr_block = f"Author's guidance: {instruction}" if instruction else ""
     combined = "\n\n".join(b for b in [proj_block, c_block, ch_block, instr_block] if b)
     prompt = _INTENT_TEMPLATE.format(context=combined, language=detected_language)
+    print(f"\n\n{'='*50}\n[DEBUG] INTENT ANALYZER PROMPT:\n{prompt}\n{'='*50}\n\n")
     resp = client.chat.completions.create(
         model=SUGGEST_MODEL,
         messages=[
@@ -559,6 +560,7 @@ def _run_reasoning_planner(
     prompt = _PLANNER_TEMPLATE.format(
         intent=intent_text, context=ctx_excerpt, language=detected_language
     )
+    print(f"\n\n{'='*50}\n[DEBUG] REASONING PLANNER PROMPT:\n{prompt}\n{'='*50}\n\n")
     resp = client.chat.completions.create(
         model=SUGGEST_MODEL,
         messages=[
@@ -599,6 +601,7 @@ def _run_reasoning_executor(
     prompt = _EXECUTOR_TEMPLATE.format(
         plan=plan_text, context=ctx_excerpt, language=detected_language
     )
+    print(f"\n\n{'='*50}\n[DEBUG] REASONING EXECUTOR PROMPT:\n{prompt}\n{'='*50}\n\n")
     resp = client.chat.completions.create(
         model=SUGGEST_MODEL,
         messages=[
@@ -646,6 +649,7 @@ def _run_validator(
         execution=execution_text[:400],
         language=detected_language,
     )
+    print(f"\n\n{'='*50}\n[DEBUG] VALIDATOR PROMPT:\n{prompt}\n{'='*50}\n\n")
     resp = client.chat.completions.create(
         model=SUGGEST_MODEL,
         messages=[
@@ -692,6 +696,7 @@ def _run_synthesizer(
         validation=validation_text[:200],
         language=detected_language,
     )
+    print(f"\n\n{'='*50}\n[DEBUG] SYNTHESIZER PROMPT:\n{prompt}\n{'='*50}\n\n")
     resp = client.chat.completions.create(
         model=SUGGEST_MODEL,
         messages=[
@@ -743,6 +748,7 @@ def _run_light_reasoning(
         context=context.strip()[:500],
         language=detected_language,
     )
+    print(f"\n\n{'='*50}\n[DEBUG] LIGHT REASONING PROMPT:\n{prompt}\n{'='*50}\n\n")
     resp = client.chat.completions.create(
         model=SUGGEST_MODEL,
         messages=[

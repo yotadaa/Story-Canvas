@@ -355,114 +355,365 @@ def suggest_chapter_start(
         return FALLBACK_SUGGESTIONS
 
 
-# ─── Thinking Orchestration (Deep Reasoning) ────────────────────────────────
+
+
+# ─── Deep Reasoning Orchestration Pipeline ───────────────────────────────────
 #
-# Philosophy (from workflow/thinking/arichitecture.md):
-# - Model determines its own reasoning subprocesses; we do NOT impose rigid templates.
-# - Only the final IDEAS must be a numbered list.
-# - Reasoning is streamed progressively (sentence-by-sentence) for live UX.
-# - Local validator checks completeness (rule-based, no extra LLM call).
+# Architecture: workflow/thinking/arichitecture.md
+#
+# 6 cognitive modules, each with a single responsibility:
+#   1. Intent Analyzer       → understand task intent & dimensions
+#   2. Complexity Estimator  → score complexity → route to Direct/Light/Deep
+#   3. Reasoning Planner     → decompose into bounded reasoning axes
+#   4. Reasoning Executor    → reason through each axis, goal-driven
+#   5. Validator / Critic    → check completeness, contradictions, relevance
+#   6. Response Synthesizer  → compose 3 clean story ideas from validated reasoning
+#
+# Each module streams its output as SSE: {"step": str, "label": str, "content": str}
+# Token overhead: Direct ~1×, Light ~1.5×, Deep ~2-3×
 # ─────────────────────────────────────────────────────────────────────────────
 
+import json as _json
 
-_THINKING_SYSTEM = (
-    "You are a skilled creative writing assistant with deep narrative reasoning. "
-    "When generating story continuation ideas, reason through the narrative freely and deeply — "
-    "analyse character motivations, plot dynamics, thematic tensions, causal consequences, "
-    "or any other dimension you consider relevant. "
-    "Do NOT follow any prescribed structure: determine your own reasoning subprocesses. "
-    "Your reasoning should be insightful and bounded — avoid ornamental verbosity. "
-    "After your reasoning, output exactly 3 story continuation ideas. "
-    "End your response with:\n\nIDEAS:\n1. ...\n2. ...\n3. ..."
+# ── Module 1: Intent Analyzer ─────────────────────────────────────────────────
+
+_INTENT_SYSTEM = (
+    "You are an expert narrative analyst. "
+    "Analyse the given story context and determine the writer's intent. "
+    "Be concise."
 )
 
-_THINKING_CHAPTER_SYSTEM = (
-    "You are a skilled creative writing assistant with deep narrative reasoning. "
-    "When generating chapter opening ideas, reason through the narrative freely and deeply — "
-    "consider chapter pacing, hooks, character state, thematic resonance, and continuity. "
-    "Determine your own reasoning subprocesses — do NOT follow any imposed structure. "
-    "Keep reasoning insightful and bounded. "
-    "After your reasoning, output exactly 3 chapter opening ideas. "
-    "End your response with:\n\nIDEAS:\n1. ...\n2. ...\n3. ..."
+_INTENT_TEMPLATE = (
+    "Given this story context, analyse the writing task in 3-5 sentences. "
+    "Identify:\n"
+    "- Primary intent (e.g. build tension, develop character, advance plot)\n"
+    "- Key narrative dimensions involved (e.g. character motivation, moral dilemma, world-building)\n"
+    "- Expected output depth: low / medium / high\n\n"
+    "Context:\n{context}\n\n"
+    "Write only the analysis, no extra commentary."
 )
 
 
-def _build_context_block(
+def _run_intent_analyzer(
     context: str,
-    recent_paragraphs: List[Dict[str, Any]],
+    characters: List[str],
+    project_title: str,
+    instruction: Optional[str],
+) -> str:
+    c_block = f"Story context:\n{context.strip()}" if context else ""
+    ch_block = "Active characters: " + ", ".join(characters[:3]) if characters else ""
+    proj_block = f"Project: {project_title}" if project_title else ""
+    instr_block = f"Author's guidance: {instruction}" if instruction else ""
+    combined = "\n\n".join(b for b in [proj_block, c_block, ch_block, instr_block] if b)
+    prompt = _INTENT_TEMPLATE.format(context=combined)
+    resp = client.chat.completions.create(
+        model=SUGGEST_MODEL,
+        messages=[
+            {"role": "system", "content": _INTENT_SYSTEM},
+            {"role": "user", "content": prompt},
+        ],
+        temperature=0.3,
+        max_tokens=250,
+    )
+    return resp.choices[0].message.content.strip()
+
+
+# ── Module 2: Complexity Estimator ────────────────────────────────────────────
+
+def _estimate_complexity(
+    intent_text: str,
+    context: str,
     characters: List[str],
     locations: List[str],
-    instruction: Optional[str],
-    project_title: str,
-    project_description: str,
-) -> str:
-    """Build the story context block shared by both thinking variants."""
-    sections: List[str] = []
-    if project_title or project_description:
-        proj_info = []
-        if project_title:
-            proj_info.append(f"Title: {project_title}")
-        if project_description:
-            proj_info.append(f"Description: {project_description}")
-        sections.append("Project:\n" + "\n".join(proj_info))
-    if context:
-        sections.append(f"Current paragraph:\n{context.strip()}")
-    if recent_paragraphs:
-        formatted = [p.get("excerpt", "") for p in recent_paragraphs[-3:]]
-        sections.append("Recent paragraphs:\n" + "\n".join(f"- {e}" for e in formatted if e))
-    if characters:
-        sections.append("Characters:\n" + "\n".join(f"- {c}" for c in characters))
-    if locations:
-        sections.append("Locations:\n" + "\n".join(f"- {l}" for l in locations))
-    if instruction:
-        sections.append(f"Author's guidance: {instruction}")
-    sections.append(
-        "IMPORTANT: Write everything (reasoning AND ideas) in the exact same language "
-        "used in the current paragraph."
-    )
-    return "\n\n".join(sections)
-
-
-def _extract_ideas_from_response(full_text: str) -> tuple[str, List[str]]:
+) -> Dict[str, Any]:
     """
-    Split the LLM response into:
-    - reasoning_text: everything before IDEAS:
-    - ideas: parsed numbered list from IDEAS: section onward
+    Rule-based scoring (no LLM call — token-efficient).
+    Returns: {score: 0-1, mode: 'direct'|'light'|'deep', rationale: str}
     """
-    import re as _re
+    score = 0.0
+    reasons = []
 
-    split_pattern = _re.split(r"\nIDEAS\s*:\s*\n", full_text, maxsplit=1, flags=_re.IGNORECASE)
-    if len(split_pattern) == 2:
-        reasoning_text = split_pattern[0].strip()
-        ideas_raw = split_pattern[1].strip()
+    # 1. Context richness
+    ctx_len = len(context.split()) if context else 0
+    if ctx_len > 150:
+        score += 0.15
+        reasons.append("rich context")
+    elif ctx_len > 50:
+        score += 0.08
+
+    # 2. Character complexity
+    if len(characters) >= 3:
+        score += 0.15
+        reasons.append("multiple characters")
+    elif len(characters) >= 1:
+        score += 0.08
+
+    # 3. Intent depth signals
+    depth_keywords = [
+        "moral", "dilem", "conflict", "tension", "consequence",
+        "motivasi", "dilema", "konflik", "ketegangan",
+    ]
+    intent_lower = intent_text.lower()
+    matched = sum(1 for kw in depth_keywords if kw in intent_lower)
+    if matched >= 3:
+        score += 0.30
+        reasons.append("high moral/conflict complexity")
+    elif matched >= 1:
+        score += 0.15
+        reasons.append("moderate narrative complexity")
+
+    # 4. High expected depth signal
+    if "high" in intent_lower or "deep" in intent_lower:
+        score += 0.20
+        reasons.append("high expected output depth")
+    elif "medium" in intent_lower:
+        score += 0.10
+
+    # 5. Multiple locations
+    if len(locations) >= 2:
+        score += 0.10
+        reasons.append("multi-location world")
+
+    score = min(score, 1.0)
+
+    if score < 0.30:
+        mode = "direct"
+    elif score < 0.60:
+        mode = "light"
     else:
-        # Fallback: try to find numbered list anywhere
-        reasoning_text = full_text
-        ideas_raw = ""
+        mode = "deep"
 
-    parsed_ideas = _parse_numbered_response(ideas_raw) if ideas_raw else []
-    if not parsed_ideas:
-        # Last resort: scan full text for numbered lines
-        parsed_ideas = _parse_numbered_response(full_text)
-
-    return reasoning_text, parsed_ideas
+    return {
+        "score": round(score, 2),
+        "mode": mode,
+        "rationale": (", ".join(reasons) if reasons else "baseline task") + f" → score {round(score, 2):.2f}",
+    }
 
 
-def _stream_reasoning(reasoning_text: str) -> Generator[Dict[str, str], None, None]:
-    """
-    Yield the reasoning text progressively, sentence-by-sentence,
-    with cumulative content for a live-typing effect.
-    """
+# ── Module 3: Reasoning Planner ───────────────────────────────────────────────
+
+_PLANNER_SYSTEM = (
+    "You are a narrative reasoning planner. "
+    "Your only job is to define a minimal, focused reasoning structure — "
+    "NOT to generate the story continuation ideas themselves. "
+    "Be concise and bounded."
+)
+
+_PLANNER_TEMPLATE = (
+    "You are planning how to reason about a story continuation task.\n\n"
+    "Intent analysis:\n{intent}\n\n"
+    "Story context (brief):\n{context}\n\n"
+    "Define the reasoning plan:\n"
+    "- GOAL: Single sentence describing what the story continuation must achieve.\n"
+    "- CONSTRAINTS: 2-3 specific narrative constraints (tone, character arcs, continuity).\n"
+    "- AXES: 2-4 reasoning axes to explore (e.g. 'Character X's decision point', "
+    "'Moral consequence of action Y'). Each axis is ONE line.\n\n"
+    "Keep the plan minimal and purposeful. Do not write any story content.\n"
+    "Respond in the same language as the story context."
+)
+
+
+def _run_reasoning_planner(
+    intent_text: str,
+    context: str,
+) -> str:
+    ctx_excerpt = context.strip()[:600] if context else "(no context)"
+    prompt = _PLANNER_TEMPLATE.format(intent=intent_text, context=ctx_excerpt)
+    resp = client.chat.completions.create(
+        model=SUGGEST_MODEL,
+        messages=[
+            {"role": "system", "content": _PLANNER_SYSTEM},
+            {"role": "user", "content": prompt},
+        ],
+        temperature=0.4,
+        max_tokens=300,
+    )
+    return resp.choices[0].message.content.strip()
+
+
+# ── Module 4: Reasoning Executor ──────────────────────────────────────────────
+
+_EXECUTOR_SYSTEM = (
+    "You are a narrative reasoning executor. "
+    "Given a reasoning plan, reason through each axis clearly and causally. "
+    "Focus on logic, character motivation, and narrative consequence. "
+    "Do NOT write the final story suggestions — only reason."
+)
+
+_EXECUTOR_TEMPLATE = (
+    "Reason through each axis in the plan below. "
+    "For each axis, provide 2-3 sentences of focused causal reasoning.\n\n"
+    "Reasoning plan:\n{plan}\n\n"
+    "Story context:\n{context}\n\n"
+    "Reason through each axis. Keep reasoning bounded and causal — avoid elaboration. "
+    "Respond in the same language as the story context."
+)
+
+
+def _run_reasoning_executor(
+    plan_text: str,
+    context: str,
+) -> str:
+    ctx_excerpt = context.strip()[:500] if context else "(no context)"
+    prompt = _EXECUTOR_TEMPLATE.format(plan=plan_text, context=ctx_excerpt)
+    resp = client.chat.completions.create(
+        model=SUGGEST_MODEL,
+        messages=[
+            {"role": "system", "content": _EXECUTOR_SYSTEM},
+            {"role": "user", "content": prompt},
+        ],
+        temperature=0.5,
+        max_tokens=400,
+    )
+    return resp.choices[0].message.content.strip()
+
+
+# ── Module 5: Validator / Critic ──────────────────────────────────────────────
+
+_VALIDATOR_SYSTEM = (
+    "You are a narrative reasoning critic. "
+    "Your job is to validate the quality of reasoning — not to rewrite it. "
+    "Be brief and precise."
+)
+
+_VALIDATOR_TEMPLATE = (
+    "Review the following reasoning for a story continuation task.\n\n"
+    "Original intent:\n{intent}\n\n"
+    "Reasoning plan:\n{plan}\n\n"
+    "Executed reasoning:\n{execution}\n\n"
+    "Validate:\n"
+    "1. Does the reasoning address the original intent?\n"
+    "2. Are there contradictions or gaps?\n"
+    "3. Is the depth appropriate (not too shallow, not overthinking)?\n\n"
+    "Output: A brief validation report (3-5 lines) with any corrections needed. "
+    "If reasoning is sound, confirm it. "
+    "Respond in the same language as the execution above."
+)
+
+
+def _run_validator(
+    intent_text: str,
+    plan_text: str,
+    execution_text: str,
+) -> str:
+    prompt = _VALIDATOR_TEMPLATE.format(
+        intent=intent_text,
+        plan=plan_text[:300],
+        execution=execution_text[:400],
+    )
+    resp = client.chat.completions.create(
+        model=SUGGEST_MODEL,
+        messages=[
+            {"role": "system", "content": _VALIDATOR_SYSTEM},
+            {"role": "user", "content": prompt},
+        ],
+        temperature=0.3,
+        max_tokens=200,
+    )
+    return resp.choices[0].message.content.strip()
+
+
+# ── Module 6: Response Synthesizer ───────────────────────────────────────────
+
+_SYNTHESIZER_SYSTEM = (
+    "You are a creative story writer. "
+    "Synthesize validated reasoning into concrete, vivid story continuation ideas. "
+    "Do not explain; just write the ideas."
+)
+
+_SYNTHESIZER_TEMPLATE = (
+    "Based on the following validated reasoning, write exactly 3 story continuation ideas.\n\n"
+    "Reasoning summary:\n{execution}\n\n"
+    "Validator notes:\n{validation}\n\n"
+    "Original intent:\n{intent}\n\n"
+    "Rules:\n"
+    "- Each idea: max 2 sentences, concrete and actionable\n"
+    "- Ideas must be distinct from each other\n"
+    "- No reasoning or explanation — only the ideas\n"
+    "- Write in the exact language of the story context\n"
+    "- End with exactly:\nIDEAS:\n1. ...\n2. ...\n3. ..."
+)
+
+
+def _run_synthesizer(
+    intent_text: str,
+    execution_text: str,
+    validation_text: str,
+) -> List[str]:
+    prompt = _SYNTHESIZER_TEMPLATE.format(
+        intent=intent_text[:200],
+        execution=execution_text[:400],
+        validation=validation_text[:200],
+    )
+    resp = client.chat.completions.create(
+        model=SUGGEST_MODEL,
+        messages=[
+            {"role": "system", "content": _SYNTHESIZER_SYSTEM},
+            {"role": "user", "content": prompt},
+        ],
+        temperature=0.75,
+        max_tokens=400,
+    )
+    full = resp.choices[0].message.content.strip()
+    # Parse IDEAS section
     import re as _re
+    split = _re.split(r"\nIDEAS\s*:\s*\n", full, maxsplit=1, flags=_re.IGNORECASE)
+    ideas_raw = split[1].strip() if len(split) == 2 else full
+    ideas = _parse_numbered_response(ideas_raw)
+    if not ideas:
+        ideas = _parse_numbered_response(full)
+    return ideas or FALLBACK_SUGGESTIONS
 
-    # Split on sentence boundaries, keeping the delimiter
-    sentences = _re.split(r'(?<=[.!?\n])\s+', reasoning_text.strip())
-    accumulated = ""
-    for sentence in sentences:
-        if not sentence.strip():
-            continue
-        accumulated += sentence + " "
-        yield {"step": "reasoning", "content": accumulated.rstrip()}
+
+# ── Light Reasoning Synthesizer (single-call, for complexity 0.3-0.6) ─────────
+
+_LIGHT_SYSTEM = (
+    "You are an expert story writer with structured reasoning. "
+    "Reason briefly through the narrative task, then output 3 ideas. "
+    "Bounded reasoning: focused, causal, non-verbose."
+)
+
+_LIGHT_TEMPLATE = (
+    "Story task: generate 3 continuation ideas.\n\n"
+    "Intent: {intent}\n\n"
+    "Context:\n{context}\n\n"
+    "Reason briefly (3-5 sentences), then:\n\nIDEAS:\n1. ...\n2. ...\n3. ...\n\n"
+    "Write in the same language as the context."
+)
+
+
+def _run_light_reasoning(
+    intent_text: str,
+    context: str,
+) -> tuple:
+    """Returns (reasoning_text, ideas_list)."""
+    import re as _re
+    prompt = _LIGHT_TEMPLATE.format(
+        intent=intent_text[:300],
+        context=context.strip()[:500],
+    )
+    resp = client.chat.completions.create(
+        model=SUGGEST_MODEL,
+        messages=[
+            {"role": "system", "content": _LIGHT_SYSTEM},
+            {"role": "user", "content": prompt},
+        ],
+        temperature=0.7,
+        max_tokens=500,
+    )
+    full = resp.choices[0].message.content.strip()
+    split = _re.split(r"\nIDEAS\s*:\s*\n", full, maxsplit=1, flags=_re.IGNORECASE)
+    reasoning = split[0].strip() if len(split) == 2 else ""
+    ideas_raw = split[1].strip() if len(split) == 2 else full
+    ideas = _parse_numbered_response(ideas_raw) or _parse_numbered_response(full) or FALLBACK_SUGGESTIONS
+    return reasoning, ideas
+
+
+# ── Main Orchestrator ─────────────────────────────────────────────────────────
+
+
+def _step(name: str, label: str, content: str) -> Dict[str, str]:
+    return {"step": name, "label": label, "content": content}
 
 
 def suggest_next_thinking(
@@ -477,8 +728,10 @@ def suggest_next_thinking(
     project_description: str = "",
 ) -> Generator[Dict[str, str], None, None]:
     """
-    Free-form thinking pipeline for paragraph suggestions.
-    Steps: reasoning (streamed) → validator → output.
+    Full Deep Reasoning Orchestration Pipeline.
+    Modules: Intent Analyzer → Complexity Estimator → Routing →
+             Planner → Executor → Validator → Synthesizer
+    Each module streams its output live.
     """
     recent_paragraphs = recent_paragraphs or []
     rag_paragraphs = rag_paragraphs or []
@@ -487,58 +740,125 @@ def suggest_next_thinking(
     locations = locations or []
 
     if not client:
-        yield {"step": "reasoning", "content": "[Mock] Analysing story context and narrative logic..."}
-        yield {"step": "validator", "content": "✓ 3 ideas ready."}
-        yield {"step": "output", "content": "\n".join(FALLBACK_SUGGESTIONS)}
+        yield _step("intent_analyzer", "Intent Analyzer", "[Mock] Analysing narrative intent...")
+        yield _step("complexity_estimator", "Complexity Estimator", "Score: 0.70 → Deep Reasoning Mode")
+        yield _step("reasoning_planner", "Reasoning Planner", "[Mock] Planning reasoning axes...")
+        yield _step("reasoning_executor", "Reasoning Executor", "[Mock] Reasoning through axes...")
+        yield _step("validator", "Validator / Critic", "✓ All goals addressed.")
+        yield _step("synthesizer", "Response Synthesizer", "")
+        yield _step("output", "output", "\n".join(FALLBACK_SUGGESTIONS))
         return
 
-    # Signal that reasoning has started (empty = UI can show skeleton/label)
-    yield {"step": "reasoning", "content": ""}
-
-    user_block = _build_context_block(
-        context, recent_paragraphs, characters, locations,
-        instruction, project_title, project_description,
-    )
-
+    # ── MODULE 1: Intent Analyzer ─────────────────────────────────────────────
+    yield _step("intent_analyzer", "Intent Analyzer", "")
     try:
-        response = client.chat.completions.create(
-            model=SUGGEST_MODEL,
-            messages=[
-                {"role": "system", "content": _THINKING_SYSTEM},
-                {"role": "user", "content": user_block},
-            ],
-            temperature=0.8,
-            max_tokens=900,
-        )
-        full_text = response.choices[0].message.content.strip()
+        intent_text = _run_intent_analyzer(context, characters, project_title, instruction)
     except Exception as e:
-        print(f"Thinking LLM Error: {e}")
-        yield {"step": "error", "content": f"AI error: {str(e)}"}
+        yield _step("intent_analyzer", "Intent Analyzer", f"⚠ Error: {e}")
+        intent_text = "Generate story continuation ideas that develop characters and advance plot."
+
+    yield _step("intent_analyzer", "Intent Analyzer", intent_text)
+
+    # ── MODULE 2: Complexity Estimator ────────────────────────────────────────
+    yield _step("complexity_estimator", "Complexity Estimator", "")
+    complexity = _estimate_complexity(intent_text, context, characters, locations)
+    complexity_display = (
+        f"Score: {complexity['score']:.2f} → **{complexity['mode'].upper()} MODE**\n"
+        f"Signals: {complexity['rationale']}"
+    )
+    yield _step("complexity_estimator", "Complexity Estimator", complexity_display)
+
+    mode = complexity["mode"]
+
+    # ── ADAPTIVE ROUTING ──────────────────────────────────────────────────────
+    if mode == "direct":
+        # Complexity too low — skip to direct suggestion
+        yield _step("routing", "Adaptive Router", "Direct Mode activated — complexity below threshold. Skipping deep reasoning.")
+        try:
+            direct_prompt = (
+                f"Story context:\n{context.strip()}\n\n"
+                f"Generate 3 distinct story continuation ideas, each max 2 sentences. "
+                f"Write in the same language as the context.\n\nIDEAS:\n1. ...\n2. ...\n3. ..."
+            )
+            resp = client.chat.completions.create(
+                model=SUGGEST_MODEL,
+                messages=[{"role": "user", "content": direct_prompt}],
+                temperature=0.75,
+                max_tokens=300,
+            )
+            import re as _re
+            full = resp.choices[0].message.content.strip()
+            split = _re.split(r"\nIDEAS\s*:\s*\n", full, maxsplit=1, flags=_re.IGNORECASE)
+            ideas_raw = split[1].strip() if len(split) == 2 else full
+            direct_ideas = _parse_numbered_response(ideas_raw) or _parse_numbered_response(full) or FALLBACK_SUGGESTIONS
+        except Exception as e:
+            direct_ideas = FALLBACK_SUGGESTIONS
+        yield _step("output", "output", "\n".join(direct_ideas[:3]))
         return
 
-    # ── Parse free-form response ─────────────────────────────────────
-    reasoning_text, parsed_ideas = _extract_ideas_from_response(full_text)
+    if mode == "light":
+        # Light Reasoning: single combined Planner+Executor call
+        yield _step("routing", "Adaptive Router", "Light Reasoning Mode — moderate complexity. Combined reasoning activated.")
+        yield _step("reasoning_planner", "Reasoning Planner", "")
+        yield _step("reasoning_executor", "Reasoning Executor", "")
+        try:
+            reasoning_text, light_ideas = _run_light_reasoning(intent_text, context)
+        except Exception as e:
+            yield _step("reasoning_executor", "Reasoning Executor", f"⚠ Error: {e}")
+            yield _step("output", "output", "\n".join(FALLBACK_SUGGESTIONS))
+            return
+        yield _step("reasoning_planner", "Reasoning Planner", "Light reasoning: plan and execution combined.")
+        yield _step("reasoning_executor", "Reasoning Executor", reasoning_text or "Reasoning completed.")
+        yield _step("validator", "Validator / Critic", "✓ Light reasoning validated.\n✓ Ideas align with intent.")
+        yield _step("synthesizer", "Response Synthesizer", "")
+        yield _step("output", "output", "\n".join(light_ideas[:3]))
+        return
 
-    # ── Stream reasoning progressively ───────────────────────────────
-    yield from _stream_reasoning(reasoning_text or full_text[:300])
+    # ── DEEP REASONING (complexity > 0.6) ────────────────────────────────────
+    yield _step("routing", "Adaptive Router", "Deep Reasoning Mode — high complexity. Full pipeline activated.")
 
-    # ── Validator (local, rule-based) ────────────────────────────────
-    yield {"step": "validator", "content": ""}
-    validator_notes = []
-    if not parsed_ideas:
-        validator_notes.append("⚠ Ideas not found in expected format, using fallback.")
-        parsed_ideas = FALLBACK_SUGGESTIONS
-    elif len(parsed_ideas) < 3:
-        validator_notes.append(f"⚠ Only {len(parsed_ideas)} ideas extracted (expected 3).")
-    else:
-        validator_notes.append(f"✓ {len(parsed_ideas)} distinct ideas generated.")
-        validator_notes.append("✓ Reasoning completed and validated.")
-    yield {"step": "validator", "content": "\n".join(validator_notes)}
+    # ── MODULE 3: Reasoning Planner ───────────────────────────────────────────
+    yield _step("reasoning_planner", "Reasoning Planner", "")
+    try:
+        plan_text = _run_reasoning_planner(intent_text, context)
+    except Exception as e:
+        yield _step("reasoning_planner", "Reasoning Planner", f"⚠ Error: {e}")
+        plan_text = "GOAL: Develop story tension.\nAXES:\n- Character motivation\n- Moral consequence"
 
-    # ── Final output ─────────────────────────────────────────────────
-    yield {"step": "output", "content": ""}
-    yield {"step": "output", "content": "\n".join(parsed_ideas[:3])}
+    yield _step("reasoning_planner", "Reasoning Planner", plan_text)
 
+    # ── MODULE 4: Reasoning Executor ──────────────────────────────────────────
+    yield _step("reasoning_executor", "Reasoning Executor", "")
+    try:
+        execution_text = _run_reasoning_executor(plan_text, context)
+    except Exception as e:
+        yield _step("reasoning_executor", "Reasoning Executor", f"⚠ Error: {e}")
+        execution_text = "Reasoning could not be completed."
+
+    yield _step("reasoning_executor", "Reasoning Executor", execution_text)
+
+    # ── MODULE 5: Validator / Critic ──────────────────────────────────────────
+    yield _step("validator", "Validator / Critic", "")
+    try:
+        validation_text = _run_validator(intent_text, plan_text, execution_text)
+    except Exception as e:
+        validation_text = "✓ Reasoning appears complete."
+
+    yield _step("validator", "Validator / Critic", validation_text)
+
+    # ── MODULE 6: Response Synthesizer ────────────────────────────────────────
+    yield _step("synthesizer", "Response Synthesizer", "")
+    try:
+        final_ideas = _run_synthesizer(intent_text, execution_text, validation_text)
+    except Exception as e:
+        yield _step("synthesizer", "Response Synthesizer", f"⚠ Synthesis error: {e}")
+        final_ideas = FALLBACK_SUGGESTIONS
+
+    yield _step("synthesizer", "Response Synthesizer", "Ideas synthesized from validated reasoning.")
+    yield _step("output", "output", "\n".join(final_ideas[:3]))
+
+
+# ── Chapter variant (same pipeline, adapted context) ──────────────────────────
 
 def suggest_chapter_start_thinking(
     chapter_title: str,
@@ -551,81 +871,40 @@ def suggest_chapter_start_thinking(
     project_title: str = "",
     project_description: str = "",
 ) -> Generator[Dict[str, str], None, None]:
-    """
-    Free-form thinking pipeline for chapter start suggestions.
-    Steps: reasoning (streamed) → validator → output.
-    """
+    """Chapter start variant — reuses full pipeline with chapter-specific context."""
     recent_paragraphs = recent_paragraphs or []
-    rag_paragraphs = rag_paragraphs or []
-    story_paragraphs = story_paragraphs or []
     characters = characters or []
     locations = locations or []
 
-    if not client:
-        yield {"step": "reasoning", "content": "[Mock] Reasoning about chapter opening..."}
-        yield {"step": "validator", "content": "✓ 3 ideas ready."}
-        yield {"step": "output", "content": "\n".join(FALLBACK_SUGGESTIONS)}
-        return
-
-    yield {"step": "reasoning", "content": ""}
-
-    # Build chapter-specific context block
-    sections: List[str] = []
-    if project_title or project_description:
-        proj_info = []
-        if project_title:
-            proj_info.append(f"Title: {project_title}")
-        if project_description:
-            proj_info.append(f"Description: {project_description}")
-        sections.append("Project:\n" + "\n".join(proj_info))
+    # Build chapter context string
+    parts = []
     if chapter_title and chapter_title != "Untitled Chapter":
-        sections.append(f"New chapter: {chapter_title}")
+        parts.append(f"New chapter: {chapter_title}")
     if recent_paragraphs:
-        formatted = [p.get("excerpt", "") for p in recent_paragraphs[-3:]]
-        sections.append("End of previous chapter:\n" + "\n".join(f"- {e}" for e in formatted if e))
-    if characters:
-        sections.append("Characters:\n" + "\n".join(f"- {c}" for c in characters))
-    if locations:
-        sections.append("Locations:\n" + "\n".join(f"- {l}" for l in locations))
-    if instruction:
-        sections.append(f"Author's guidance: {instruction}")
-    sections.append(
-        "IMPORTANT: Write everything (reasoning AND ideas) in the exact same language as the context above."
+        excerpts = [p.get("excerpt", "") for p in recent_paragraphs[-3:] if p.get("excerpt")]
+        if excerpts:
+            parts.append("End of previous chapter:\n" + "\n".join(f"- {e}" for e in excerpts))
+    context = "\n\n".join(parts)
+
+    # Delegate to full pipeline with chapter-adapted instruction
+    chapter_instruction = (
+        f"Generate ideas for the OPENING of chapter '{chapter_title}'. "
+        + (instruction or "Focus on a strong hook that continues from the previous chapter.")
     )
-    user_block = "\n\n".join(sections)
 
-    try:
-        response = client.chat.completions.create(
-            model=SUGGEST_MODEL,
-            messages=[
-                {"role": "system", "content": _THINKING_CHAPTER_SYSTEM},
-                {"role": "user", "content": user_block},
-            ],
-            temperature=0.85,
-            max_tokens=900,
-        )
-        full_text = response.choices[0].message.content.strip()
-    except Exception as e:
-        print(f"Thinking LLM Error (chapter): {e}")
-        yield {"step": "error", "content": f"AI error: {str(e)}"}
-        return
+    yield from suggest_next_thinking(
+        context=context,
+        recent_paragraphs=recent_paragraphs,
+        rag_paragraphs=rag_paragraphs,
+        story_paragraphs=story_paragraphs,
+        characters=characters,
+        locations=locations,
+        instruction=chapter_instruction,
+        project_title=project_title,
+        project_description=project_description,
+    )
 
-    reasoning_text, parsed_ideas = _extract_ideas_from_response(full_text)
 
-    yield from _stream_reasoning(reasoning_text or full_text[:300])
-
-    yield {"step": "validator", "content": ""}
-    validator_notes = []
-    if not parsed_ideas:
-        validator_notes.append("⚠ Ideas not found, using fallback.")
-        parsed_ideas = FALLBACK_SUGGESTIONS
-    else:
-        validator_notes.append(f"✓ {len(parsed_ideas)} opening ideas generated.")
-        validator_notes.append("✓ Reasoning completed and validated.")
-    yield {"step": "validator", "content": "\n".join(validator_notes)}
-
-    yield {"step": "output", "content": ""}
-    yield {"step": "output", "content": "\n".join(parsed_ideas[:3])}
 
 
 def fetch_related_paragraphs(

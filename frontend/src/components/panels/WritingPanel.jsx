@@ -979,30 +979,52 @@ const WritingPanel = () => {
                                         transition={{ duration: 0.22, ease: 'easeOut' }}
                                         className="overflow-hidden mb-4"
                                     >
-                                        <div className="rounded-xl border border-violet-200/50 bg-gradient-to-b from-violet-50/80 to-white/60 p-3 space-y-3">
+                                        <div className="rounded-xl border border-violet-200/50 bg-gradient-to-b from-violet-50/80 to-white/60 p-3 space-y-2">
                                             {thinkingSteps
-                                                .filter(s => s.content && s.step !== 'output')
+                                                .filter(s => s.step !== 'output')
                                                 .map((step, idx) => {
-                                                    const meta = {
-                                                        reasoning: { icon: '🧠', label: 'Reasoning', color: 'text-violet-700', bg: 'bg-violet-50/80' },
-                                                        validator: { icon: '✅', label: 'Validating', color: 'text-emerald-600', bg: 'bg-emerald-50/60' },
-                                                        output: { icon: '✨', label: 'Generating', color: 'text-amber-600', bg: 'bg-amber-50/60' },
-                                                        error: { icon: '⚠️', label: 'Error', color: 'text-red-500', bg: 'bg-red-50/60' },
-                                                    }[step.step] || { icon: '•', label: step.step, color: 'text-theme-text-muted', bg: 'bg-white/60' };
+                                                    const iconMap = {
+                                                        intent_analyzer: { icon: '🔍', color: 'text-sky-700', bg: 'bg-sky-50/80' },
+                                                        complexity_estimator: { icon: '📊', color: 'text-indigo-600', bg: 'bg-indigo-50/70' },
+                                                        routing: { icon: '↪️', color: 'text-slate-500', bg: 'bg-slate-50/70' },
+                                                        reasoning_planner: { icon: '🗂', color: 'text-violet-700', bg: 'bg-violet-100/60' },
+                                                        reasoning_executor: { icon: '⚙️', color: 'text-blue-700', bg: 'bg-blue-50/70' },
+                                                        validator: { icon: '✅', color: 'text-emerald-600', bg: 'bg-emerald-50/60' },
+                                                        synthesizer: { icon: '✨', color: 'text-amber-600', bg: 'bg-amber-50/60' },
+                                                        error: { icon: '⚠️', color: 'text-red-500', bg: 'bg-red-50/60' },
+                                                    };
+                                                    const m = iconMap[step.step] || { icon: '•', color: 'text-theme-text-muted', bg: 'bg-white/60' };
+                                                    const displayLabel = step.label || step.step;
+                                                    const isLoading = !step.content;
                                                     return (
                                                         <motion.div
                                                             key={`step-${idx}`}
-                                                            initial={{ opacity: 0, y: 8 }}
+                                                            initial={{ opacity: 0, y: 6 }}
                                                             animate={{ opacity: 1, y: 0 }}
-                                                            transition={{ delay: 0.05 * idx }}
-                                                            className={`rounded-lg ${meta.bg} p-2.5`}
+                                                            transition={{ delay: 0.04 * idx, duration: 0.18 }}
+                                                            className={`rounded-lg ${m.bg} p-2.5`}
                                                         >
-                                                            <p className={`text-[10px] font-bold uppercase tracking-widest ${meta.color} mb-1.5 flex items-center gap-1`}>
-                                                                <span>{meta.icon}</span> {meta.label}
+                                                            <p className={`text-[10px] font-bold uppercase tracking-widest ${m.color} mb-1.5 flex items-center gap-1.5`}>
+                                                                <span>{m.icon}</span>
+                                                                <span>{displayLabel}</span>
+                                                                {isLoading && (
+                                                                    <span className="flex gap-0.5 ml-1">
+                                                                        {[0, 1, 2].map(i => (
+                                                                            <span key={i} className={`inline-block h-1 w-1 rounded-full ${m.color.replace('text-', 'bg-')} animate-bounce`} style={{ animationDelay: `${i * 0.12}s` }} />
+                                                                        ))}
+                                                                    </span>
+                                                                )}
                                                             </p>
-                                                            <p className="text-xs text-theme-text/80 leading-relaxed whitespace-pre-wrap">
-                                                                {step.content}
-                                                            </p>
+                                                            {step.content ? (
+                                                                <p className="text-xs text-theme-text/80 leading-relaxed whitespace-pre-wrap">
+                                                                    {step.content}
+                                                                </p>
+                                                            ) : (
+                                                                <div className="space-y-1.5 mt-1">
+                                                                    <div className="h-1.5 bg-current opacity-10 rounded w-4/5 animate-pulse" />
+                                                                    <div className="h-1.5 bg-current opacity-10 rounded w-3/5 animate-pulse" />
+                                                                </div>
+                                                            )}
                                                         </motion.div>
                                                     );
                                                 })}
@@ -1017,7 +1039,9 @@ const WritingPanel = () => {
                                                             />
                                                         ))}
                                                     </div>
-                                                    <span className="text-[10px] text-violet-500">Processing...</span>
+                                                    <span className="text-[10px] text-violet-500">
+                                                        {thinkingSteps.length === 0 ? 'Initializing...' : 'Processing next module...'}
+                                                    </span>
                                                 </div>
                                             )}
                                         </div>

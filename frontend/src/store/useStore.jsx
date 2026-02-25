@@ -336,7 +336,6 @@ const useStore = create((set, get) => ({
                     try {
                         const parsed = JSON.parse(raw);
                         if (parsed.step === 'done') {
-                            // Final context metadata
                             set({
                                 writingSuggestionsContext: {
                                     rag_context: Array.isArray(parsed.rag_context) ? parsed.rag_context : [],
@@ -347,30 +346,21 @@ const useStore = create((set, get) => ({
                                 }
                             });
                         } else if (parsed.step === 'output' && parsed.content) {
-                            const lines = parsed.content.split('\n').filter(Boolean);
-                            set({ writingSuggestions: lines });
-                            set(state => ({ thinkingSteps: [...state.thinkingSteps, parsed] }));
-                        } else if (parsed.step === 'reasoning' && parsed.content) {
-                            // Reasoning is cumulative — always update the single reasoning entry
+                            // Final suggestions
+                            const suggestions = parsed.content.split('\n').filter(Boolean);
+                            set({ writingSuggestions: suggestions });
+                        } else if (parsed.step && parsed.content === '') {
+                            // Module start signal — create empty placeholder
+                            set(state => ({ thinkingSteps: [...state.thinkingSteps, { step: parsed.step, label: parsed.label || parsed.step, content: '' }] }));
+                        } else if (parsed.step && parsed.content) {
+                            // Module output — fill the matching empty placeholder or push new
                             set(state => {
                                 const steps = [...state.thinkingSteps];
-                                const idx = steps.findIndex(s => s.step === 'reasoning');
+                                const idx = steps.findLastIndex(s => s.step === parsed.step && s.content === '');
                                 if (idx >= 0) {
-                                    steps[idx] = parsed;
+                                    steps[idx] = { step: parsed.step, label: parsed.label || steps[idx].label, content: parsed.content };
                                 } else {
-                                    steps.push(parsed);
-                                }
-                                return { thinkingSteps: steps };
-                            });
-                        } else if (parsed.step && parsed.content !== undefined && parsed.step !== 'reasoning') {
-                            // Other steps (validator, error) — update or append
-                            set(state => {
-                                const steps = [...state.thinkingSteps];
-                                const lastIdx = steps.map(s => s.step).lastIndexOf(parsed.step);
-                                if (lastIdx >= 0 && steps[lastIdx].content === '') {
-                                    steps[lastIdx] = parsed;
-                                } else if (parsed.content !== '') {
-                                    steps.push(parsed);
+                                    steps.push({ step: parsed.step, label: parsed.label || parsed.step, content: parsed.content });
                                 }
                                 return { thinkingSteps: steps };
                             });
@@ -429,28 +419,18 @@ const useStore = create((set, get) => ({
                                 }
                             });
                         } else if (parsed.step === 'output' && parsed.content) {
-                            const lines = parsed.content.split('\n').filter(Boolean);
-                            set({ writingSuggestions: lines });
-                            set(state => ({ thinkingSteps: [...state.thinkingSteps, parsed] }));
-                        } else if (parsed.step === 'reasoning' && parsed.content) {
+                            const suggestions = parsed.content.split('\n').filter(Boolean);
+                            set({ writingSuggestions: suggestions });
+                        } else if (parsed.step && parsed.content === '') {
+                            set(state => ({ thinkingSteps: [...state.thinkingSteps, { step: parsed.step, label: parsed.label || parsed.step, content: '' }] }));
+                        } else if (parsed.step && parsed.content) {
                             set(state => {
                                 const steps = [...state.thinkingSteps];
-                                const idx = steps.findIndex(s => s.step === 'reasoning');
+                                const idx = steps.findLastIndex(s => s.step === parsed.step && s.content === '');
                                 if (idx >= 0) {
-                                    steps[idx] = parsed;
+                                    steps[idx] = { step: parsed.step, label: parsed.label || steps[idx].label, content: parsed.content };
                                 } else {
-                                    steps.push(parsed);
-                                }
-                                return { thinkingSteps: steps };
-                            });
-                        } else if (parsed.step && parsed.content !== undefined && parsed.step !== 'reasoning') {
-                            set(state => {
-                                const steps = [...state.thinkingSteps];
-                                const lastIdx = steps.map(s => s.step).lastIndexOf(parsed.step);
-                                if (lastIdx >= 0 && steps[lastIdx].content === '') {
-                                    steps[lastIdx] = parsed;
-                                } else if (parsed.content !== '') {
-                                    steps.push(parsed);
+                                    steps.push({ step: parsed.step, label: parsed.label || parsed.step, content: parsed.content });
                                 }
                                 return { thinkingSteps: steps };
                             });

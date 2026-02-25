@@ -229,7 +229,7 @@ const WritingPanel = () => {
                 </div>
 
                 {/* Scrollable Document Area */}
-                <div ref={scrollRef} className="flex-1 overflow-y-auto custom-scrollbar pb-40 flex justify-center w-full">
+                <div ref={scrollRef} className="flex-1 overflow-y-auto custom-scrollbar pb-56 flex justify-center w-full">
                     <div className="w-full max-w-175 px-8 select-text mb-20">
 
                         {currentChapterId ? (

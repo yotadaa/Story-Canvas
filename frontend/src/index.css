@@ -134,7 +134,7 @@ body,
 .mention-highlight {
   font-weight: 600;
   pointer-events: auto;
-  cursor: pointer;
+  cursor: text;
   transition: background-color 150ms ease;
   display: inline;
   background-color: transparent;

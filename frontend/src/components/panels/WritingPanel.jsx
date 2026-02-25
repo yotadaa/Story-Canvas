@@ -1,6 +1,6 @@
 import React, { useMemo, useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Sparkles, X, Trash2, Brain, ChevronDown, ChevronUp } from 'lucide-react';
+import { Sparkles, X, Trash2, Brain, ChevronDown, ChevronUp, MessageSquare, Search, BarChart2, CornerDownRight, Layers, Settings2, CheckCircle2, Wand2, AlertTriangle } from 'lucide-react';
 import CustomTextArea from '../ui/CustomTextArea';
 import CustomSelect from '../ui/CustomSelect';
 import ProjectOnboardingModal from '../modals/ProjectOnboardingModal';
@@ -984,15 +984,15 @@ const WritingPanel = () => {
                                                 .filter(s => s.step !== 'output')
                                                 .map((step, idx) => {
                                                     const iconMap = {
-                                                        language_analyzer: { icon: '🗣️', color: 'text-fuchsia-700', bg: 'bg-fuchsia-50/70' },
-                                                        intent_analyzer: { icon: '🔍', color: 'text-sky-700', bg: 'bg-sky-50/80' },
-                                                        complexity_estimator: { icon: '📊', color: 'text-indigo-600', bg: 'bg-indigo-50/70' },
-                                                        routing: { icon: '↪️', color: 'text-slate-500', bg: 'bg-slate-50/70' },
-                                                        reasoning_planner: { icon: '🗂', color: 'text-violet-700', bg: 'bg-violet-100/60' },
-                                                        reasoning_executor: { icon: '⚙️', color: 'text-blue-700', bg: 'bg-blue-50/70' },
-                                                        validator: { icon: '✅', color: 'text-emerald-600', bg: 'bg-emerald-50/60' },
-                                                        synthesizer: { icon: '✨', color: 'text-amber-600', bg: 'bg-amber-50/60' },
-                                                        error: { icon: '⚠️', color: 'text-red-500', bg: 'bg-red-50/60' },
+                                                        language_analyzer: { icon: <MessageSquare size={13} />, color: 'text-fuchsia-700', bg: 'bg-fuchsia-50/70' },
+                                                        intent_analyzer: { icon: <Search size={13} />, color: 'text-sky-700', bg: 'bg-sky-50/80' },
+                                                        complexity_estimator: { icon: <BarChart2 size={13} />, color: 'text-indigo-600', bg: 'bg-indigo-50/70' },
+                                                        routing: { icon: <CornerDownRight size={13} />, color: 'text-slate-500', bg: 'bg-slate-50/70' },
+                                                        reasoning_planner: { icon: <Layers size={13} />, color: 'text-violet-700', bg: 'bg-violet-100/60' },
+                                                        reasoning_executor: { icon: <Settings2 size={13} />, color: 'text-blue-700', bg: 'bg-blue-50/70' },
+                                                        validator: { icon: <CheckCircle2 size={13} />, color: 'text-emerald-600', bg: 'bg-emerald-50/60' },
+                                                        synthesizer: { icon: <Wand2 size={13} />, color: 'text-amber-600', bg: 'bg-amber-50/60' },
+                                                        error: { icon: <AlertTriangle size={13} />, color: 'text-red-500', bg: 'bg-red-50/60' },
                                                     };
                                                     const m = iconMap[step.step] || { icon: '•', color: 'text-theme-text-muted', bg: 'bg-white/60' };
                                                     const displayLabel = step.label || step.step;
@@ -1005,7 +1005,7 @@ const WritingPanel = () => {
                                                             transition={{ delay: 0.04 * idx, duration: 0.18 }}
                                                             className={`rounded-lg ${m.bg} p-2.5`}
                                                         >
-                                                            <p className={`text-[10px] font-bold uppercase tracking-widest ${m.color} mb-1.5 flex items-center gap-1.5`}>
+                                                            <p className={`text-xs font-bold uppercase tracking-widest ${m.color} mb-1.5 flex items-center gap-1.5`}>
                                                                 <span>{m.icon}</span>
                                                                 <span>{displayLabel}</span>
                                                                 {isLoading && (
@@ -1017,7 +1017,7 @@ const WritingPanel = () => {
                                                                 )}
                                                             </p>
                                                             {step.content ? (
-                                                                <p className="text-xs text-theme-text/80 leading-relaxed whitespace-pre-wrap">
+                                                                <p className="text-sm text-theme-text/80 leading-relaxed whitespace-pre-wrap">
                                                                     {step.content}
                                                                 </p>
                                                             ) : (
@@ -1053,23 +1053,23 @@ const WritingPanel = () => {
                             <div className="space-y-4">
                                 {resolvedSuggestionNode && (
                                     <div>
-                                        <h4 className="text-xs uppercase tracking-wider font-semibold text-theme-text-muted mb-2">Current Paragraph</h4>
+                                        <h4 className="text-sm uppercase tracking-wider font-semibold text-theme-text-muted mb-2">Current Paragraph</h4>
                                         <div className="bg-white/60 p-2 rounded border border-theme-text-muted/10">
-                                            <p className="text-sm leading-relaxed text-theme-text-muted line-clamp-3">{resolvedSuggestionNode.data?.content || 'No content.'}</p>
+                                            <p className="text-base leading-relaxed text-theme-text-muted line-clamp-3">{resolvedSuggestionNode.data?.content || 'No content.'}</p>
                                         </div>
                                     </div>
                                 )}
 
                                 {writingSuggestionsContext?.recent_paragraphs?.length > 0 && (
                                     <div>
-                                        <h4 className="text-xs uppercase tracking-wider font-semibold text-theme-text-muted mb-2">Recent Paragraphs</h4>
+                                        <h4 className="text-sm uppercase tracking-wider font-semibold text-theme-text-muted mb-2">Recent Paragraphs</h4>
                                         <ul className="space-y-2">
                                             {writingSuggestionsContext.recent_paragraphs.map((context, idx) => (
                                                 <li key={`recent-${context.node_id || idx}`} className="bg-white/60 p-2 rounded border border-theme-text-muted/10">
-                                                    <p className="text-[11px] uppercase tracking-wider text-theme-text-muted mb-1">
+                                                    <p className="text-xs uppercase tracking-wider text-theme-text-muted mb-1">
                                                         {context.chapter_title ? `${context.chapter_title} • Paragraf ${context.paragraph_index || '-'}` : `Paragraf ${context.paragraph_index || '-'}`}
                                                     </p>
-                                                    <p className="text-sm leading-relaxed text-theme-text-muted line-clamp-2">{context.excerpt || 'No excerpt available.'}</p>
+                                                    <p className="text-base leading-relaxed text-theme-text-muted line-clamp-2">{context.excerpt || 'No excerpt available.'}</p>
                                                 </li>
                                             ))}
                                         </ul>
@@ -1078,14 +1078,14 @@ const WritingPanel = () => {
 
                                 {writingSuggestionsContext?.rag_context?.length > 0 && (
                                     <div>
-                                        <h4 className="text-xs uppercase tracking-wider font-semibold text-theme-text-muted mb-2">Related Paragraphs (RAG)</h4>
+                                        <h4 className="text-sm uppercase tracking-wider font-semibold text-theme-text-muted mb-2">Related Paragraphs (RAG)</h4>
                                         <ul className="space-y-2">
                                             {writingSuggestionsContext.rag_context.map((context, idx) => {
                                                 const key = context.paragraph_id ?? `${context.source}-${idx}`;
                                                 return (
                                                     <li key={`context-${key}`} className="bg-white/60 p-2 rounded border border-theme-text-muted/10">
-                                                        <p className="text-xs font-medium text-theme-text mb-1 truncate">{context.source || 'Reference'}</p>
-                                                        <p className="text-sm leading-relaxed text-theme-text-muted line-clamp-2">{context.excerpt || 'No excerpt available.'}</p>
+                                                        <p className="text-sm font-medium text-theme-text mb-1 truncate">{context.source || 'Reference'}</p>
+                                                        <p className="text-base leading-relaxed text-theme-text-muted line-clamp-2">{context.excerpt || 'No excerpt available.'}</p>
                                                     </li>
                                                 );
                                             })}
@@ -1095,14 +1095,14 @@ const WritingPanel = () => {
 
                                 {writingSuggestionsContext?.story_context?.length > 0 && (
                                     <div>
-                                        <h4 className="text-xs uppercase tracking-wider font-semibold text-theme-text-muted mb-2">Related Story Paragraphs</h4>
+                                        <h4 className="text-sm uppercase tracking-wider font-semibold text-theme-text-muted mb-2">Related Story Paragraphs</h4>
                                         <ul className="space-y-2">
                                             {writingSuggestionsContext.story_context.map((context, idx) => (
                                                 <li key={`story-${context.node_id || idx}`} className="bg-white/60 p-2 rounded border border-theme-text-muted/10">
-                                                    <p className="text-[11px] uppercase tracking-wider text-theme-text-muted mb-1">
+                                                    <p className="text-xs uppercase tracking-wider text-theme-text-muted mb-1">
                                                         {context.chapter_title ? `${context.chapter_title} • Paragraf ${context.paragraph_index || '-'}` : `Paragraf ${context.paragraph_index || '-'}`}
                                                     </p>
-                                                    <p className="text-sm leading-relaxed text-theme-text-muted line-clamp-2">{context.excerpt || 'No excerpt available.'}</p>
+                                                    <p className="text-base leading-relaxed text-theme-text-muted line-clamp-2">{context.excerpt || 'No excerpt available.'}</p>
                                                 </li>
                                             ))}
                                         </ul>
@@ -1111,11 +1111,11 @@ const WritingPanel = () => {
 
                                 {writingSuggestionsContext?.related_characters?.length > 0 && (
                                     <div>
-                                        <h4 className="text-xs uppercase tracking-wider font-semibold text-theme-text-muted mb-2">Related Characters</h4>
+                                        <h4 className="text-sm uppercase tracking-wider font-semibold text-theme-text-muted mb-2">Related Characters</h4>
                                         <ul className="space-y-2">
                                             {writingSuggestionsContext.related_characters.map((entry, idx) => (
                                                 <li key={`char-${idx}`} className="bg-white/60 p-2 rounded border border-theme-text-muted/10">
-                                                    <p className="text-sm leading-relaxed text-theme-text-muted">{entry}</p>
+                                                    <p className="text-base leading-relaxed text-theme-text-muted">{entry}</p>
                                                 </li>
                                             ))}
                                         </ul>

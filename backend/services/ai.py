@@ -513,9 +513,7 @@ def _estimate_complexity(
 
     score = min(score, 1.0)
 
-    if score < 0.30:
-        mode = "direct"
-    elif score < 0.60:
+    if score < 0.40:
         mode = "light"
     else:
         mode = "deep"
@@ -795,16 +793,27 @@ def suggest_next_thinking(
     characters = characters or []
     locations = locations or []
 
-    # Build a robust language reference even if current context is empty
-    language_ref = context.strip() if context else ""
-    if not language_ref and recent_paragraphs:
-        language_ref = " ".join(p.get("content", "") for p in recent_paragraphs)
-    if not language_ref and rag_paragraphs:
-        language_ref = " ".join(p.get("content", "") for p in rag_paragraphs)
-    language_ref = language_ref[:1000]  # Cap length to save tokens
+    # Build a robust language reference combining all available context
+    ref_parts = []
+    if context.strip():
+        ref_parts.append(f"Current Context:\n{context.strip()}")
+    if recent_paragraphs:
+        recent_text = "\n".join(
+            p.get("content", "") for p in recent_paragraphs if p.get("content")
+        )
+        if recent_text:
+            ref_parts.append(f"Recent History:\n{recent_text}")
+    if rag_paragraphs:
+        rag_text = "\n".join(
+            p.get("content", "") or p.get("excerpt", "") for p in rag_paragraphs
+        )
+        if rag_text:
+            ref_parts.append(f"Story Excerpts:\n{rag_text}")
+
+    language_ref = "\n\n".join(ref_parts)[:2000]
 
     # If it's completely empty, fallback so we don't break prompts
-    if not language_ref:
+    if not language_ref.strip():
         language_ref = "(No existing text provided, assume Indonesian unless instructed otherwise.)"
 
     if not client:
@@ -874,44 +883,6 @@ def suggest_next_thinking(
     mode = complexity["mode"]
 
     # ── ADAPTIVE ROUTING ──────────────────────────────────────────────────────
-    if mode == "direct":
-        # Complexity too low — skip to direct suggestion
-        yield _step(
-            "routing",
-            "Adaptive Router",
-            "Direct Mode activated — complexity below threshold. Skipping deep reasoning.",
-        )
-        try:
-            direct_prompt = (
-                f"Story context:\n{context.strip()}\n\n"
-                f"Language Reference Text:\n{language_ref}\n\n"
-                f"Generate 3 distinct story continuation ideas, each max 2 sentences. "
-                f"CRITICAL: Detect the language of 'Language Reference Text' and write ALL ideas in that exact language.\n\n"
-                f"IDEAS:\n1. ...\n2. ...\n3. ..."
-            )
-            resp = client.chat.completions.create(
-                model=SUGGEST_MODEL,
-                messages=[{"role": "user", "content": direct_prompt}],
-                temperature=0.75,
-                max_tokens=300,
-            )
-            import re as _re
-
-            full = resp.choices[0].message.content.strip()
-            split = _re.split(
-                r"\nIDEAS\s*:\s*\n", full, maxsplit=1, flags=_re.IGNORECASE
-            )
-            ideas_raw = split[1].strip() if len(split) == 2 else full
-            direct_ideas = (
-                _parse_numbered_response(ideas_raw)
-                or _parse_numbered_response(full)
-                or FALLBACK_SUGGESTIONS
-            )
-        except Exception as e:
-            direct_ideas = FALLBACK_SUGGESTIONS
-        yield _step("output", "output", "\n".join(direct_ideas[:3]))
-        return
-
     if mode == "light":
         # Light Reasoning: single combined Planner+Executor call
         yield _step(
@@ -1045,16 +1016,6 @@ def suggest_chapter_start_thinking(
                 "End of previous chapter:\n" + "\n".join(f"- {e}" for e in excerpts)
             )
     context = "\n\n".join(parts)
-
-    # Build robust language reference from history
-    language_ref = context.strip() if context else ""
-    if not language_ref and recent_paragraphs:
-        language_ref = " ".join(p.get("content", "") for p in recent_paragraphs)
-    if not language_ref and rag_paragraphs:
-        language_ref = " ".join(p.get("content", "") for p in rag_paragraphs)
-    language_ref = language_ref[:1000]
-    if not language_ref:
-        language_ref = "(No existing text provided, assume Indonesian unless instructed otherwise.)"
 
     # Delegate to full pipeline with chapter-adapted instruction
     chapter_instruction = (

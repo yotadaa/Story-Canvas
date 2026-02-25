@@ -611,7 +611,13 @@ const WritingPanel = () => {
                     <p className="text-xs text-theme-text-muted mb-6">Suggestions are tailored to the active paragraph.</p>
 
                     <button
-                        onClick={handleShowSuggestions}
+                        onClick={() => {
+                            if (resolvedSuggestionNode) {
+                                handleShowSuggestions(resolvedSuggestionNode.id);
+                            } else {
+                                handleShowSuggestions();
+                            }
+                        }}
                         disabled={!orderedChapterNodes.length || writingSuggestionsLoading}
                         className="w-full flex items-center justify-center gap-2 rounded-xl bg-theme-accent px-4 py-3 text-sm font-medium text-white transition hover:bg-theme-accent/90 disabled:opacity-50 shadow-sm"
                     >

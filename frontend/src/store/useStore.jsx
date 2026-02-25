@@ -353,16 +353,14 @@ const useStore = create((set, get) => ({
                             // Module start signal — create empty placeholder
                             set(state => ({ thinkingSteps: [...state.thinkingSteps, { step: parsed.step, label: parsed.label || parsed.step, content: '' }] }));
                         } else if (parsed.step && parsed.content) {
-                            // Module output — fill the matching empty placeholder or push new
                             set(state => {
                                 const steps = [...state.thinkingSteps];
-                                let idx = -1;
-                                for (let i = steps.length - 1; i >= 0; i--) {
-                                    if (steps[i].step === parsed.step && steps[i].content === '') { idx = i; break; }
-                                }
-                                if (idx >= 0) {
-                                    steps[idx] = { step: parsed.step, label: parsed.label || steps[idx].label, content: parsed.content };
+                                const lastStep = steps[steps.length - 1];
+                                if (lastStep && lastStep.step === parsed.step) {
+                                    // Always update the current active module's card
+                                    steps[steps.length - 1] = { ...lastStep, label: parsed.label || lastStep.label, content: parsed.content };
                                 } else {
+                                    // Otherwise push a new card
                                     steps.push({ step: parsed.step, label: parsed.label || parsed.step, content: parsed.content });
                                 }
                                 return { thinkingSteps: steps };
@@ -429,12 +427,9 @@ const useStore = create((set, get) => ({
                         } else if (parsed.step && parsed.content) {
                             set(state => {
                                 const steps = [...state.thinkingSteps];
-                                let idx = -1;
-                                for (let i = steps.length - 1; i >= 0; i--) {
-                                    if (steps[i].step === parsed.step && steps[i].content === '') { idx = i; break; }
-                                }
-                                if (idx >= 0) {
-                                    steps[idx] = { step: parsed.step, label: parsed.label || steps[idx].label, content: parsed.content };
+                                const lastStep = steps[steps.length - 1];
+                                if (lastStep && lastStep.step === parsed.step) {
+                                    steps[steps.length - 1] = { ...lastStep, label: parsed.label || lastStep.label, content: parsed.content };
                                 } else {
                                     steps.push({ step: parsed.step, label: parsed.label || parsed.step, content: parsed.content });
                                 }

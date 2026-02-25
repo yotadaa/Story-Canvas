@@ -687,9 +687,9 @@ _LIGHT_SYSTEM = (
 _LIGHT_TEMPLATE = (
     "Story task: generate 3 continuation ideas.\n\n"
     "Intent: {intent}\n\n"
-    "Context:\n{context}\n\n"
+    "Story Content (for context and language reference):\n{context}\n\n"
     "Reason briefly (3-5 sentences), then:\n\nIDEAS:\n1. ...\n2. ...\n3. ...\n\n"
-    "Write in the same language as the context."
+    "CRITICAL: Detect the language of 'Story Content' and write ALL ideas in that exact language."
 )
 
 
@@ -755,6 +755,18 @@ def suggest_next_thinking(
     characters = characters or []
     locations = locations or []
 
+    # Build a robust language reference even if current context is empty
+    language_ref = context.strip() if context else ""
+    if not language_ref and recent_paragraphs:
+        language_ref = " ".join(p.get("content", "") for p in recent_paragraphs)
+    if not language_ref and rag_paragraphs:
+        language_ref = " ".join(p.get("content", "") for p in rag_paragraphs)
+    language_ref = language_ref[:1000]  # Cap length to save tokens
+
+    # If it's completely empty, fallback so we don't break prompts
+    if not language_ref:
+        language_ref = "(No existing text provided, assume Indonesian unless instructed otherwise.)"
+
     if not client:
         yield _step(
             "intent_analyzer", "Intent Analyzer", "[Mock] Analysing narrative intent..."
@@ -776,6 +788,9 @@ def suggest_next_thinking(
         )
         yield _step("validator", "Validator / Critic", "✓ All goals addressed.")
         yield _step("synthesizer", "Response Synthesizer", "")
+        yield _step(
+            "synthesizer", "Response Synthesizer", "[Mock] 3 fallback ideas ready."
+        )
         yield _step("output", "output", "\n".join(FALLBACK_SUGGESTIONS))
         return
 
@@ -813,8 +828,10 @@ def suggest_next_thinking(
         try:
             direct_prompt = (
                 f"Story context:\n{context.strip()}\n\n"
+                f"Language Reference Text:\n{language_ref}\n\n"
                 f"Generate 3 distinct story continuation ideas, each max 2 sentences. "
-                f"Write in the same language as the context.\n\nIDEAS:\n1. ...\n2. ...\n3. ..."
+                f"CRITICAL: Detect the language of 'Language Reference Text' and write ALL ideas in that exact language.\n\n"
+                f"IDEAS:\n1. ...\n2. ...\n3. ..."
             )
             resp = client.chat.completions.create(
                 model=SUGGEST_MODEL,
@@ -849,7 +866,13 @@ def suggest_next_thinking(
         yield _step("reasoning_planner", "Reasoning Planner", "")
         yield _step("reasoning_executor", "Reasoning Executor", "")
         try:
-            reasoning_text, light_ideas = _run_light_reasoning(intent_text, context)
+            # Pass language_ref as context so the LLM knows what language to output
+            combined_context = (
+                f"Context:\n{context}\n\nLanguage Reference:\n{language_ref}"
+            )
+            reasoning_text, light_ideas = _run_light_reasoning(
+                intent_text, combined_context
+            )
         except Exception as e:
             yield _step("reasoning_executor", "Reasoning Executor", f"⚠ Error: {e}")
             yield _step("output", "output", "\n".join(FALLBACK_SUGGESTIONS))
@@ -870,6 +893,11 @@ def suggest_next_thinking(
             "✓ Light reasoning validated.\n✓ Ideas align with intent.",
         )
         yield _step("synthesizer", "Response Synthesizer", "")
+        yield _step(
+            "synthesizer",
+            "Response Synthesizer",
+            "Ideas synthesized from light reasoning.",
+        )
         yield _step("output", "output", "\n".join(light_ideas[:3]))
         return
 
@@ -913,7 +941,7 @@ def suggest_next_thinking(
     yield _step("synthesizer", "Response Synthesizer", "")
     try:
         final_ideas = _run_synthesizer(
-            intent_text, execution_text, validation_text, context=context
+            intent_text, execution_text, validation_text, context=language_ref
         )
     except Exception as e:
         yield _step("synthesizer", "Response Synthesizer", f"⚠ Synthesis error: {e}")
@@ -959,6 +987,16 @@ def suggest_chapter_start_thinking(
                 "End of previous chapter:\n" + "\n".join(f"- {e}" for e in excerpts)
             )
     context = "\n\n".join(parts)
+
+    # Build robust language reference from history
+    language_ref = context.strip() if context else ""
+    if not language_ref and recent_paragraphs:
+        language_ref = " ".join(p.get("content", "") for p in recent_paragraphs)
+    if not language_ref and rag_paragraphs:
+        language_ref = " ".join(p.get("content", "") for p in rag_paragraphs)
+    language_ref = language_ref[:1000]
+    if not language_ref:
+        language_ref = "(No existing text provided, assume Indonesian unless instructed otherwise.)"
 
     # Delegate to full pipeline with chapter-adapted instruction
     chapter_instruction = (

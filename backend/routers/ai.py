@@ -57,6 +57,26 @@ def suggest_node(
     characters = gather_characters_summary(project.id, db, base_text=context, node_id=node_id)
     locations = gather_locations_summary(project.id, db, base_text=context)
 
+    print("=== AI Suggestion Context Debug ===")
+    print(f"node_id={node_id} project_id={project.id}")
+    print("--- Current Paragraph ---")
+    print(context or "[empty]")
+    print("--- Recent Paragraphs ---")
+    for item in recent_paragraphs:
+        print(f"- {item.get('excerpt')}")
+    print("--- Related RAG Paragraphs ---")
+    for item in rag_paragraphs:
+        print(f"- [{item.get('source')}] score={item.get('score')}: {item.get('excerpt')}")
+    print("--- Related Story Paragraphs ---")
+    for item in story_paragraphs:
+        print(f"- score={item.get('score')}: {item.get('excerpt')}")
+    print("--- Related Characters ---")
+    for entry in characters:
+        print(f"- {entry}")
+    print("--- Related Locations ---")
+    for entry in locations:
+        print(f"- {entry}")
+
     options = suggest_next(
         context=context,
         recent_paragraphs=recent_paragraphs,

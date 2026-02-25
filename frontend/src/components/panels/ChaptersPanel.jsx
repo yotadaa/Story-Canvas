@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, Trash2, Edit2, Check, X, GripVertical, BookOpen, PenLine } from 'lucide-react';
+import { Plus, Trash2, Edit2, Check, X, GripVertical, BookOpen, FileText } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
 import useStore from '../../store/useStore';
 import CustomInput from '../ui/CustomInput';
@@ -143,7 +143,7 @@ const ChaptersPanel = () => {
                                             className="p-1.5 text-gray-400 hover:text-theme-accent hover:bg-theme-accent/10 rounded-lg opacity-0 group-hover:opacity-100 transition-all"
                                             title="Open in Writing"
                                         >
-                                            <PenLine size={16} />
+                                            <FileText size={16} />
                                         </button>
                                         <button
                                             onClick={() => handleStartEdit(chapter)}

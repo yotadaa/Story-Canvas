@@ -259,7 +259,7 @@ const SettingsPanel = ({ mode = 'project', hideBorder = false }) => {
                 )}
             </div>
 
-            <div className={`space-y-8 bg-white/60 backdrop-blur-xl p-8 rounded-4xl ${hideBorder ? 'border-0' : 'border border-white/50'} shadow-sm flex-1 overflow-y-auto custom-scrollbar theme-panel`}>
+            <div className="flex-1 overflow-y-auto custom-scrollbar w-full max-w-5xl mx-auto px-8 space-y-8">
                 {mode === 'global' ? (
                     <>
                         <div className="space-y-6">

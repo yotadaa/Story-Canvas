@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useRef } from 'react';
+import React, { useMemo, useState, useRef, useEffect } from 'react';
 import { Sparkles, X } from 'lucide-react';
 import CustomTextArea from '../ui/CustomTextArea';
 import CustomSelect from '../ui/CustomSelect';
@@ -22,6 +22,7 @@ const WritingPanel = () => {
         clearWritingSuggestions
     } = useStore();
     const [focusedNodeId, setFocusedNodeId] = useState(null);
+    const [suggestionTargetId, setSuggestionTargetId] = useState(null);
     const [showSuggestions, setShowSuggestions] = useState(false);
     const scrollRef = useRef(null);
     const paragraphRefs = useRef(new Map());
@@ -48,9 +49,14 @@ const WritingPanel = () => {
         return orderedChapterNodes[0];
     })();
 
-    const typeMeta = (() => {
-        const nodeType = NODE_TYPES.find((type) => type.value === (activeBlock?.type || 'narration'));
-        return nodeType || { label: activeBlock?.type || 'Narration', color: '#94a3b8' };
+    const suggestionTargetNode = suggestionTargetId
+        ? orderedChapterNodes.find((node) => node.id === suggestionTargetId)
+        : null;
+
+    const targetTypeMeta = (() => {
+        const baseType = suggestionTargetNode?.type || activeBlock?.type || 'narration';
+        const nodeType = NODE_TYPES.find((type) => type.value === baseType);
+        return nodeType || { label: baseType || 'Narration', color: '#94a3b8' };
     })();
 
     const handleAddParagraph = async (afterNode = null) => {
@@ -90,6 +96,7 @@ const WritingPanel = () => {
         });
         if (newNode) {
             setFocusedNodeId(newNode.id);
+            setSuggestionTargetId(newNode.id);
             setTimeout(() => {
                 if (scrollRef.current) {
                     scrollRef.current.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
@@ -115,11 +122,14 @@ const WritingPanel = () => {
     };
 
     const handleShowSuggestions = async (nodeIdOverride = null) => {
-        const targetNode = nodeIdOverride ? orderedChapterNodes.find(n => n.id === nodeIdOverride) : activeBlock;
+        const fallbackId = suggestionTargetId || activeBlock?.id;
+        const targetNodeId = nodeIdOverride || fallbackId;
+        const targetNode = targetNodeId ? orderedChapterNodes.find(n => n.id === targetNodeId) : null;
         if (!targetNode) return;
         const nodeId = Number(targetNode.id);
         if (Number.isNaN(nodeId)) return;
         setFocusedNodeId(targetNode.id);
+        setSuggestionTargetId(targetNode.id);
         setShowSuggestions(true);
         await fetchWritingSuggestions(nodeId);
     };
@@ -132,6 +142,25 @@ const WritingPanel = () => {
     const blockCount = orderedChapterNodes.length;
     const currentChapter = chapters.find(c => c.id === currentChapterId);
     const chapterOptions = chapters.map(c => ({ value: c.id, label: c.title }));
+    useEffect(() => {
+        if (!currentProjectId || !currentChapterId) return;
+        const key = `writing_scroll_${currentProjectId}_${currentChapterId}`;
+        const saved = localStorage.getItem(key);
+        if (saved && scrollRef.current) {
+            scrollRef.current.scrollTop = Number(saved);
+        }
+    }, [currentProjectId, currentChapterId]);
+
+    useEffect(() => {
+        const el = scrollRef.current;
+        if (!el || !currentProjectId || !currentChapterId) return;
+        const key = `writing_scroll_${currentProjectId}_${currentChapterId}`;
+        const onScroll = () => {
+            localStorage.setItem(key, String(el.scrollTop));
+        };
+        el.addEventListener('scroll', onScroll, { passive: true });
+        return () => el.removeEventListener('scroll', onScroll);
+    }, [currentProjectId, currentChapterId]);
 
     return (
         <div className="flex h-full gap-0 bg-theme-bg1/40">
@@ -158,8 +187,8 @@ const WritingPanel = () => {
                 </div>
 
                 {/* Scrollable Document Area */}
-                <div ref={scrollRef} className="flex-1 overflow-y-auto custom-scrollbar pb-32 flex justify-center w-full">
-                    <div className="w-full max-w-175 px-8 select-text">
+                <div ref={scrollRef} className="flex-1 overflow-y-auto custom-scrollbar pb-40 flex justify-center w-full">
+                    <div className="w-full max-w-175 px-8 select-text mb-20">
 
                         {currentChapterId ? (
                             <div className="mb-8 mt-2 text-center">
@@ -194,65 +223,90 @@ const WritingPanel = () => {
                             {orderedChapterNodes.map((node, index) => {
                                 const isActive = focusedNodeId === node.id;
                                 const blockType = NODE_TYPES.find((type) => type.value === node.type) || { label: node.type || 'Narration', color: '#94a3b8' };
+                                const showInlineAdd = index < orderedChapterNodes.length - 1;
 
                                 return (
-                                    <div
-                                        key={`paragraph-${node.id}`}
-                                        className="group relative flex items-start gap-4"
-                                    >
-                                        <div className={`flex flex-col items-center gap-2 pt-2 transition-opacity ${isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
-                                            <button
-                                                type="button"
-                                                onClick={() => handleShowSuggestions(node.id)}
-                                                className="p-1.5 rounded-full text-theme-text-muted hover:text-theme-accent hover:bg-theme-accent/10 transition-colors bg-white/60 backdrop-blur-sm shadow-sm border border-theme-text-muted/10"
-                                                title="Get AI Suggestions"
-                                            >
-                                                <Sparkles size={16} />
-                                            </button>
+                                    <div key={`paragraph-${node.id}`} className="group space-y-2">
+                                        <div
+                                            className={`relative flex items-start gap-4 rounded-xl transition-colors ${isActive ? 'ring-1 ring-theme-accent/40 bg-theme-accent/5' : ''}`}
+                                            onClick={() => {
+                                                setFocusedNodeId(node.id);
+                                            }}
+                                        >
+                                            <div className={`flex flex-col items-center gap-2 pt-2 transition-opacity ${isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
+                                                <button
+                                                    type="button"
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        handleShowSuggestions(node.id);
+                                                    }}
+                                                    className="p-1.5 rounded-full text-theme-text-muted hover:text-theme-accent hover:bg-theme-accent/10 transition-colors bg-white/60 backdrop-blur-sm shadow-sm border border-theme-text-muted/10"
+                                                    title="Get AI Suggestions"
+                                                >
+                                                    <Sparkles size={16} />
+                                                </button>
 
-                                            {isActive && (
-                                                <CustomSelect
-                                                    value={node.type}
-                                                    onChange={(e) => updateNodeData(node.id, { type: e.target.value })}
-                                                    options={NODE_TYPES}
-                                                    labelStyle={{ fontSize: '9px', fontWeight: 'bold', color: blockType.color, textTransform: 'uppercase', letterSpacing: '0.05em' }}
-                                                    buttonClassName="flex items-center gap-1.5 px-2 py-0.5 rounded-full hover:bg-black/5 hover:text-black transition-colors"
-                                                    dropdownClassName="w-40 border border-theme-text-muted/10 shadow-lg top-full left-0 mt-1"
-                                                />
-                                            )}
-                                        </div>
+                                                {isActive && (
+                                                    <CustomSelect
+                                                        value={node.type}
+                                                        onChange={(e) => updateNodeData(node.id, { type: e.target.value })}
+                                                        options={NODE_TYPES}
+                                                        labelStyle={{ fontSize: '9px', fontWeight: 'bold', color: blockType.color, textTransform: 'uppercase', letterSpacing: '0.05em' }}
+                                                        buttonClassName="flex items-center gap-1.5 px-2 py-0.5 rounded-full hover:bg-black/5 hover:text-black transition-colors"
+                                                        dropdownClassName="w-40 border border-theme-text-muted/10 shadow-lg top-full left-0 mt-1"
+                                                    />
+                                                )}
+                                            </div>
 
-                                        <div className="flex-1">
-                                            <CustomTextArea
-                                                value={node.data?.content || ''}
-                                                onChange={(e) => updateNodeData(node.id, { content: e.target.value })}
-                                                onEnter={() => handleAddParagraph(node)}
-                                                onFocus={() => setFocusedNodeId(node.id)}
-                                                spellCheck={false}
-                                                overlayInteractive={!isActive}
-                                                onOverlayClick={() => {
-                                                    setFocusedNodeId(node.id);
-                                                    setTimeout(() => {
-                                                        const textarea = paragraphRefs.current.get(node.id);
-                                                        if (textarea) {
-                                                            textarea.focus();
+                                            <div className="flex-1">
+                                                <CustomTextArea
+                                                    value={node.data?.content || ''}
+                                                    onChange={(e) => {
+                                                        setSuggestionTargetId(node.id);
+                                                        updateNodeData(node.id, { content: e.target.value });
+                                                    }}
+                                                    onEnter={() => handleAddParagraph(node)}
+                                                    onFocus={() => {
+                                                        setFocusedNodeId(node.id);
+                                                    }}
+                                                    spellCheck={false}
+                                                    overlayInteractive={!isActive}
+                                                    onOverlayClick={() => {
+                                                        setFocusedNodeId(node.id);
+                                                        setTimeout(() => {
+                                                            const textarea = paragraphRefs.current.get(node.id);
+                                                            if (textarea) {
+                                                                textarea.focus();
+                                                            }
+                                                        }, 0);
+                                                    }}
+                                                    textareaRef={(el) => {
+                                                        if (el) {
+                                                            paragraphRefs.current.set(node.id, el);
+                                                        } else {
+                                                            paragraphRefs.current.delete(node.id);
                                                         }
-                                                    }, 0);
-                                                }}
-                                                textareaRef={(el) => {
-                                                    if (el) {
-                                                        paragraphRefs.current.set(node.id, el);
-                                                    } else {
-                                                        paragraphRefs.current.delete(node.id);
-                                                    }
-                                                }}
-                                                placeholder={index === 0 ? "Start writing your chapter..." : ""}
-                                                className="text-[1.1rem] leading-[1.7] tracking-[-0.01em] text-theme-text focus:ring-0 border-none! selection:bg-theme-accent/20"
-                                                style={{ fontWeight: 400, fontFamily: 'serif' }}
-                                                rows={1}
-                                                autoResize
-                                            />
+                                                    }}
+                                                    placeholder={index === 0 ? "Start writing your chapter..." : ""}
+                                                    className="text-[1.1rem] leading-[1.7] tracking-[-0.01em] text-theme-text focus:ring-0 border-none! selection:bg-theme-accent/20"
+                                                    style={{ fontWeight: 400, fontFamily: 'serif' }}
+                                                    rows={1}
+                                                    autoResize
+                                                />
+                                            </div>
                                         </div>
+
+                                        {showInlineAdd && (
+                                            <div className="flex justify-center">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleAddParagraph(node)}
+                                                    className="opacity-0 group-hover:opacity-100 transition-opacity text-[11px] uppercase tracking-widest text-theme-text-muted hover:text-theme-accent"
+                                                >
+                                                    + Add another paragraph
+                                                </button>
+                                            </div>
+                                        )}
                                     </div>
                                 );
                             })}
@@ -294,14 +348,14 @@ const WritingPanel = () => {
 
                     <button
                         onClick={handleShowSuggestions}
-                        disabled={!activeBlock || writingSuggestionsLoading}
+                        disabled={!suggestionTargetNode || writingSuggestionsLoading}
                         className="w-full flex items-center justify-center gap-2 rounded-xl bg-theme-accent px-4 py-3 text-sm font-medium text-white transition hover:bg-theme-accent/90 disabled:opacity-50 shadow-sm"
                     >
                         {writingSuggestionsLoading ? 'Thinking...' : 'Inspire Me'}
                     </button>
-                    {activeBlock && (
+                    {suggestionTargetNode && (
                         <p className="mt-3 text-[10px] uppercase tracking-wider text-center text-theme-text-muted/70">
-                            Target: {typeMeta.label}
+                            Target: {targetTypeMeta.label}
                         </p>
                     )}
                 </div>
@@ -315,13 +369,13 @@ const WritingPanel = () => {
                             </button>
                         </div>
 
-                        {activeBlock && (
+                        {suggestionTargetNode && (
                             <div className="mb-6 p-3 rounded-lg bg-theme-accent/5 border border-theme-accent/10">
                                 <h4 className="text-[10px] uppercase tracking-wider font-semibold text-theme-accent mb-2 flex items-center gap-1">
                                     <Sparkles size={12} /> Target Paragraph
                                 </h4>
                                 <p className="text-xs text-theme-text/80 italic line-clamp-4 leading-relaxed">
-                                    "{activeBlock.data?.content || 'Empty paragraph...'}"
+                                    "{suggestionTargetNode.data?.content || 'Empty paragraph...'}"
                                 </p>
                             </div>
                         )}                        <div className="space-y-4">
@@ -335,7 +389,14 @@ const WritingPanel = () => {
                                 </div>
                             ) : writingSuggestions.length ? (
                                 writingSuggestions.map((suggestion, index) => (
-                                    <div key={`suggestion-${index}`} className="group p-3 rounded-lg bg-white border border-theme-text-muted/10 shadow-sm hover:border-theme-accent/30 transition-colors cursor-pointer" onClick={() => updateNodeData(activeBlock.id, { content: activeBlock.data?.content + ' ' + suggestion })}>
+                                    <div
+                                        key={`suggestion-${index}`}
+                                        className="group p-3 rounded-lg bg-white border border-theme-text-muted/10 shadow-sm hover:border-theme-accent/30 transition-colors cursor-pointer"
+                                        onClick={() => {
+                                            if (!suggestionTargetNode) return;
+                                            updateNodeData(suggestionTargetNode.id, { content: `${suggestionTargetNode.data?.content || ''} ${suggestion}`.trim() });
+                                        }}
+                                    >
                                         <p className="text-sm leading-relaxed text-theme-text">
                                             {suggestion}
                                         </p>

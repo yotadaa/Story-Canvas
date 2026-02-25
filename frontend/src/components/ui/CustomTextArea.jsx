@@ -55,11 +55,15 @@ const TYPE_FALLBACK_COLOR = {
 const CustomTextArea = ({
     value,
     onChange,
+    onEnter,
     placeholder = "",
     className = "",
     style = {},
     rows = 3,
     autoResize = false,
+    overlayInteractive = false,
+    onOverlayClick,
+    textareaRef: externalTextareaRef,
     ...props
 }) => {
     const { characters, locations } = useStore();
@@ -206,6 +210,14 @@ const CustomTextArea = ({
             } else if (e.key === 'Escape') {
                 setShowMentions(false);
             }
+            return;
+        }
+
+        if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            if (typeof onEnter === 'function') {
+                onEnter();
+            }
         }
     };
 
@@ -265,9 +277,14 @@ const CustomTextArea = ({
         <div className={structuralWrapperClasses}>
             <div
                 ref={overlayRef}
-                className="mention-overlay border-none absolute inset-0 pointer-events-none z-10 whitespace-pre-wrap break-words"
+                className={`mention-overlay border-none absolute inset-0 z-10 whitespace-pre-wrap break-words ${overlayInteractive ? 'pointer-events-auto cursor-text' : 'pointer-events-none'}`}
                 style={overlayStyle}
                 aria-hidden="true"
+                onClick={() => {
+                    if (overlayInteractive && typeof onOverlayClick === 'function') {
+                        onOverlayClick();
+                    }
+                }}
             >
                 {mentionSegments.map((segment, idx) => (
                     segment.mention ? (
@@ -314,7 +331,16 @@ const CustomTextArea = ({
                 </div>
             )}
             <textarea
-                ref={textareaRef}
+                ref={(el) => {
+                    textareaRef.current = el;
+                    if (externalTextareaRef) {
+                        if (typeof externalTextareaRef === 'function') {
+                            externalTextareaRef(el);
+                        } else {
+                            externalTextareaRef.current = el;
+                        }
+                    }
+                }}
                 value={value ?? ''}
                 onChange={handleChange}
                 onKeyDown={handleKeyDown}

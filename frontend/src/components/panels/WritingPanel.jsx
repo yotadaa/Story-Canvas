@@ -1,15 +1,20 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useRef } from 'react';
 import { Sparkles, X } from 'lucide-react';
 import CustomTextArea from '../ui/CustomTextArea';
+import CustomSelect from '../ui/CustomSelect';
 import useStore from '../../store/useStore';
 import { NODE_TYPES } from '../../constants/nodeTypes';
 
 const WritingPanel = () => {
     const {
         nodes,
+        chapters,
+        currentChapterId,
+        setCurrentChapterId,
         currentProjectId,
         addNode,
         updateNodeData,
+        updateChapter,
         writingSuggestions,
         writingSuggestionsLoading,
         writingSuggestionsContext,
@@ -18,46 +23,103 @@ const WritingPanel = () => {
     } = useStore();
     const [focusedNodeId, setFocusedNodeId] = useState(null);
     const [showSuggestions, setShowSuggestions] = useState(false);
+    const scrollRef = useRef(null);
+    const paragraphRefs = useRef(new Map());
 
-    const sortedBlocks = useMemo(
-        () => [...nodes].sort((a, b) => (a.position?.y || 0) - (b.position?.y || 0)),
-        [nodes]
-    );
+    const currentChapterNodes = useMemo(() => {
+        if (!currentChapterId) return [];
+        return nodes.filter(n => n.data?.chapter_id == currentChapterId);
+    }, [nodes, currentChapterId]);
 
-    const activeBlock = useMemo(() => {
-        if (!sortedBlocks.length) return null;
+    const orderedChapterNodes = useMemo(() => {
+        return [...currentChapterNodes].sort((a, b) => {
+            const ay = a.position?.y ?? 0;
+            const by = b.position?.y ?? 0;
+            if (ay !== by) return ay - by;
+            return Number(a.id) - Number(b.id);
+        });
+    }, [currentChapterNodes]);
+
+    const activeBlock = (() => {
+        if (!orderedChapterNodes.length) return null;
         if (focusedNodeId) {
-            return sortedBlocks.find((block) => block.id === focusedNodeId) || sortedBlocks[0];
+            return orderedChapterNodes.find((n) => n.id === focusedNodeId) || orderedChapterNodes[0];
         }
-        return sortedBlocks[0];
-    }, [focusedNodeId, sortedBlocks]);
+        return orderedChapterNodes[0];
+    })();
 
-    const typeMeta = useMemo(() => {
+    const typeMeta = (() => {
         const nodeType = NODE_TYPES.find((type) => type.value === (activeBlock?.type || 'narration'));
         return nodeType || { label: activeBlock?.type || 'Narration', color: '#94a3b8' };
-    }, [activeBlock]);
+    })();
 
-    const handleAddParagraph = async () => {
-        if (!currentProjectId) return;
-        const highestY = sortedBlocks.reduce((max, block) => Math.max(max, block.position?.y || 0), 0);
+    const handleAddParagraph = async (afterNode = null) => {
+        if (!currentProjectId || !currentChapterId) return;
+
+        let targetX = 0;
+        let targetY = 0;
+
+        if (afterNode) {
+            const sorted = orderedChapterNodes;
+            const index = sorted.findIndex((node) => node.id === afterNode.id);
+            const currentY = afterNode.position?.y || 0;
+            const nextNode = index >= 0 ? sorted[index + 1] : null;
+            const nextY = nextNode?.position?.y ?? currentY + 120;
+            const gap = nextY - currentY;
+            targetY = gap > 10 ? currentY + gap / 2 : currentY + 8;
+            targetX = afterNode.position?.x || 0;
+        } else if (orderedChapterNodes.length > 0) {
+            const highestY = orderedChapterNodes.reduce((max, node) => Math.max(max, node.position?.y || 0), 0);
+            targetY = highestY + 120;
+            targetX = orderedChapterNodes[0].position?.x || 0;
+        } else if (nodes.length > 0) {
+            const highestY = nodes.reduce((max, node) => Math.max(max, node.position?.y || 0), 0);
+            targetY = highestY + 120;
+            targetX = nodes[0].position?.x || 0;
+        }
+
         const newNode = await addNode(currentProjectId, {
             type: 'narration',
-            position: { x: 0, y: highestY + 200 },
+            position: { x: targetX, y: targetY },
             width: 360,
             data: {
                 label: 'New paragraph',
-                content: ''
+                content: '',
+                chapter_id: currentChapterId
             }
         });
         if (newNode) {
             setFocusedNodeId(newNode.id);
+            setTimeout(() => {
+                if (scrollRef.current) {
+                    scrollRef.current.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
+                }
+                const textarea = paragraphRefs.current.get(newNode.id);
+                if (textarea) {
+                    textarea.focus();
+                }
+            }, 100);
         }
     };
 
-    const handleShowSuggestions = async () => {
-        if (!activeBlock) return;
-        const nodeId = Number(activeBlock.id);
+    const handleTitleChange = (e) => {
+        if (currentChapterId) {
+            updateChapter(currentChapterId, { title: e.target.value });
+        }
+    };
+
+    const handleScrollToBottom = () => {
+        if (scrollRef.current) {
+            scrollRef.current.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
+        }
+    };
+
+    const handleShowSuggestions = async (nodeIdOverride = null) => {
+        const targetNode = nodeIdOverride ? orderedChapterNodes.find(n => n.id === nodeIdOverride) : activeBlock;
+        if (!targetNode) return;
+        const nodeId = Number(targetNode.id);
         if (Number.isNaN(nodeId)) return;
+        setFocusedNodeId(targetNode.id);
         setShowSuggestions(true);
         await fetchWritingSuggestions(nodeId);
     };
@@ -67,154 +129,246 @@ const WritingPanel = () => {
         clearWritingSuggestions();
     };
 
-    const blockCount = sortedBlocks.length;
+    const blockCount = orderedChapterNodes.length;
+    const currentChapter = chapters.find(c => c.id === currentChapterId);
+    const chapterOptions = chapters.map(c => ({ value: c.id, label: c.title }));
 
     return (
-        <div className="flex h-full gap-0">
-            <div className="flex-1 h-full overflow-y-auto space-y-5 pb-10">
-                <div>
-                    <p className="text-xs uppercase tracking-[0.3em] text-theme-text-muted">Writing</p>
-                    <h2 className="text-2xl font-semibold text-theme-text">Write as if you are in WordPress.</h2>
-                    <p className="text-sm text-theme-text-muted">
-                        Each paragraph mirrors a node but keeps the typing surface simple and familiar.
-                        Suggestions are fetched when you press the button on the right.
-                    </p>
+        <div className="flex h-full gap-0 bg-theme-bg1/40">
+            {/* Main Editor Section */}
+            <div className="flex-1 flex flex-col h-full relative">
+
+                {/* Sticky Header */}
+                <div className="sticky top-0 z-40 w-full flex flex-col items-center py-4 bg-gradient-to-b from-theme-bg1 to-theme-bg1/0 backdrop-blur-[2px]">
+                    <div className="bg-white/70 backdrop-blur-xl px-4 py-2 rounded-2xl shadow-[0_4px_20px_rgb(0,0,0,0.06)] border border-white/60 flex items-center gap-3">
+                        <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest pl-1">Current Chapter</span>
+                        <div className="h-4 w-px bg-gray-200 mx-1" />
+
+                        {chapters.length === 0 ? (
+                            <span className="text-sm font-medium text-theme-text-muted">No Chapters Found</span>
+                        ) : (
+                            <CustomSelect
+                                value={currentChapterId || ''}
+                                onChange={(e) => setCurrentChapterId(e.target.value ? Number(e.target.value) : null)}
+                                options={currentChapterId ? chapterOptions : [{ value: '', label: 'Select a Chapter' }, ...chapterOptions]}
+                                labelStyle={{ fontSize: '14px', fontWeight: 'bold', color: '#1F2937' }}
+                            />
+                        )}
+                    </div>
                 </div>
 
-                {!blockCount && (
-                    <div className="flex flex-col items-start gap-3 rounded-3xl bg-white/70 p-6 shadow-[0_25px_60px_rgba(15,23,42,0.09)]">
-                        <p className="text-lg font-semibold text-theme-text">No paragraphs yet</p>
-                        <p className="text-sm text-theme-text-muted">Start writing to build your story flow.</p>
+                {/* Scrollable Document Area */}
+                <div ref={scrollRef} className="flex-1 overflow-y-auto custom-scrollbar pb-32 flex justify-center w-full">
+                    <div className="w-full max-w-175 px-8 select-text">
+
+                        {currentChapterId ? (
+                            <div className="mb-8 mt-2 text-center">
+                                <input
+                                    type="text"
+                                    value={currentChapter?.title || ''}
+                                    onChange={handleTitleChange}
+                                    placeholder="Untitled Chapter"
+                                    className="text-3xl font-serif text-theme-text text-center w-full bg-transparent border-none focus:outline-none focus:ring-0 placeholder:text-theme-text/30"
+                                />
+                            </div>
+                        ) : (
+                            <div className="flex flex-col items-center justify-center gap-4 rounded-xl border border-dashed border-theme-text-muted/20 p-12 text-center mt-12">
+                                <p className="text-lg font-medium text-theme-text/70">Select a chapter to start writing</p>
+                            </div>
+                        )}
+
+                        {currentChapterId && !blockCount ? (
+                            <div className="flex flex-col items-center justify-center gap-4 rounded-xl border border-dashed border-theme-text-muted/20 p-12 text-center">
+                                <p className="text-lg font-medium text-theme-text/70">It's quiet here...</p>
+                                <button
+                                    onClick={handleAddParagraph}
+                                    className="inline-flex items-center gap-2 rounded-full bg-theme-accent/10 px-6 py-2.5 text-sm font-medium text-theme-accent hover:bg-theme-accent hover:text-white transition-colors"
+                                >
+                                    Start writing
+                                </button>
+                            </div>
+                        ) : null}
+
+                        {/* Custom Block Editor */}
+                        <div className="relative py-4 space-y-4">
+                            {orderedChapterNodes.map((node, index) => {
+                                const isActive = focusedNodeId === node.id;
+                                const blockType = NODE_TYPES.find((type) => type.value === node.type) || { label: node.type || 'Narration', color: '#94a3b8' };
+
+                                return (
+                                    <div
+                                        key={`paragraph-${node.id}`}
+                                        className="group relative flex items-start gap-4"
+                                    >
+                                        <div className={`flex flex-col items-center gap-2 pt-2 transition-opacity ${isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
+                                            <button
+                                                type="button"
+                                                onClick={() => handleShowSuggestions(node.id)}
+                                                className="p-1.5 rounded-full text-theme-text-muted hover:text-theme-accent hover:bg-theme-accent/10 transition-colors bg-white/60 backdrop-blur-sm shadow-sm border border-theme-text-muted/10"
+                                                title="Get AI Suggestions"
+                                            >
+                                                <Sparkles size={16} />
+                                            </button>
+
+                                            {isActive && (
+                                                <CustomSelect
+                                                    value={node.type}
+                                                    onChange={(e) => updateNodeData(node.id, { type: e.target.value })}
+                                                    options={NODE_TYPES}
+                                                    labelStyle={{ fontSize: '9px', fontWeight: 'bold', color: blockType.color, textTransform: 'uppercase', letterSpacing: '0.05em' }}
+                                                    buttonClassName="flex items-center gap-1.5 px-2 py-0.5 rounded-full hover:bg-black/5 hover:text-black transition-colors"
+                                                    dropdownClassName="w-40 border border-theme-text-muted/10 shadow-lg top-full left-0 mt-1"
+                                                />
+                                            )}
+                                        </div>
+
+                                        <div className="flex-1">
+                                            <CustomTextArea
+                                                value={node.data?.content || ''}
+                                                onChange={(e) => updateNodeData(node.id, { content: e.target.value })}
+                                                onEnter={() => handleAddParagraph(node)}
+                                                onFocus={() => setFocusedNodeId(node.id)}
+                                                overlayInteractive={!isActive}
+                                                onOverlayClick={() => {
+                                                    setFocusedNodeId(node.id);
+                                                    setTimeout(() => {
+                                                        const textarea = paragraphRefs.current.get(node.id);
+                                                        if (textarea) {
+                                                            textarea.focus();
+                                                        }
+                                                    }, 0);
+                                                }}
+                                                textareaRef={(el) => {
+                                                    if (el) {
+                                                        paragraphRefs.current.set(node.id, el);
+                                                    } else {
+                                                        paragraphRefs.current.delete(node.id);
+                                                    }
+                                                }}
+                                                placeholder={index === 0 ? "Start writing your chapter..." : ""}
+                                                className="text-[1.1rem] leading-[1.7] tracking-[-0.01em] text-theme-text focus:ring-0 border-none! selection:bg-theme-accent/20"
+                                                style={{ fontWeight: 400, fontFamily: 'serif' }}
+                                                rows={1}
+                                                autoResize
+                                            />
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+
+                        {blockCount > 0 && (
+                            <div className="flex justify-center mt-12 opacity-0 hover:opacity-100 transition-opacity duration-300">
+                                <button
+                                    onClick={handleAddParagraph}
+                                    className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-sm font-medium text-theme-text-muted shadow-sm hover:text-theme-text transition-colors border border-theme-text-muted/10"
+                                >
+                                    + Add another paragraph
+                                </button>
+                            </div>
+                        )}
+                    </div>
+                </div>
+
+                {/* Floating action buttons */}
+                {blockCount > 0 && (
+                    <div className="absolute bottom-8 right-8 flex flex-col gap-2 z-40">
                         <button
-                            onClick={handleAddParagraph}
-                            className="inline-flex items-center gap-2 rounded-full bg-theme-accent px-4 py-2 text-xs font-semibold text-white shadow-sm"
+                            onClick={handleScrollToBottom}
+                            className="bg-white/80 backdrop-blur shadow-lg border border-theme-text-muted/10 text-theme-text font-medium text-xs px-4 py-2 rounded-full hover:bg-theme-accent hover:text-white hover:border-theme-accent transition-all flex items-center gap-2"
                         >
-                            Add paragraph
+                            ↓ Scroll to Bottom
                         </button>
                     </div>
                 )}
-
-                <div className="flex flex-col gap-3">
-                    {sortedBlocks.map((block, index) => {
-                        const isActive = focusedNodeId === block.id;
-                        const blockType = NODE_TYPES.find((type) => type.value === block.type) || { label: block.type || 'Narration', color: '#94a3b8' };
-
-                        return (
-                            <article
-                                key={block.id}
-                                className={`flex flex-col bg-theme-node/0 transition ${isActive ? 'ring-2 ring-theme-accent/80' : 'ring-[1px] ring-white/10'} px-4 py-1`}
-                            >
-                                <div className="flex items-center justify-between text-xs uppercase tracking-[0.3em] text-theme-text-muted">
-                                    <span>Paragraph {index + 1}</span>
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            setFocusedNodeId(block.id);
-                                            handleShowSuggestions();
-                                        }}
-                                        className="flex items-center gap-1 text-theme-text-muted hover:text-theme-accent"
-                                    >
-                                        <Sparkles size={16} />
-                                        Suggestions
-                                    </button>
-                                </div>
-                                <div className="flex items-end justify-between gap-4 pb-2 pt-1 text-sm font-semibold text-theme-text" style={{ color: blockType.color }}>
-                                    <span>{blockType.label}</span>
-                                </div>
-                                <CustomTextArea
-                                    value={block.data?.content || ''}
-                                    onChange={(e) => updateNodeData(block.id, { content: e.target.value })}
-                                    placeholder="Start writing... (single-flow editor, @ mentions characters/places)"
-                                    autoResize
-                                    rows={5}
-                                    className="text-base leading-relaxed text-theme-text focus:ring-0 bg-transparent"
-                                    style={{ minHeight: '160px', fontWeight: 400, borderRadius: 0, border: 'none' }}
-                                    onFocus={() => setFocusedNodeId(block.id)}
-                                />
-                            </article>
-                        );
-                    })}
-                </div>
-
-                <div className="flex justify-end">
-                    <button
-                        onClick={handleAddParagraph}
-                        className="inline-flex items-center gap-2 rounded-full bg-white/80 px-5 py-2 text-xs font-semibold text-theme-text border border-theme-text-muted/20 shadow-[0_10px_30px_rgba(15,23,42,0.15)]"
-                    >
-                        Add paragraph
-                    </button>
-                </div>
             </div>
 
-            <aside className="w-[360px] flex-shrink-0 h-full shadow-[0_30px_60px_rgba(15,23,42,0.35)]">
-                <div className="flex h-full flex-col bg-white/95 p-5">
-                    <div className="flex items-center gap-3">
-                        <Sparkles size={20} className="text-theme-accent" />
-                        <div>
-                            <p className="text-xs uppercase tracking-[0.4em] text-theme-text-muted">AI Suggestions</p>
-                            <p className="text-sm text-theme-text">Only generated when you ask for them.</p>
-                        </div>
+            <aside className="w-[320px] shrink-0 h-full border-l border-theme-text-muted/10 bg-white/50 backdrop-blur-md flex flex-col">
+                <div className="p-6">
+                    <div className="flex items-center gap-2 mb-2">
+                        <Sparkles size={18} className="text-theme-accent" />
+                        <h3 className="text-sm font-semibold text-theme-text">AI Writing Assistant</h3>
                     </div>
+                    <p className="text-xs text-theme-text-muted mb-6">Suggestions are tailored to the active paragraph.</p>
+
                     <button
                         onClick={handleShowSuggestions}
                         disabled={!activeBlock || writingSuggestionsLoading}
-                        className="mt-5 flex w-full items-center justify-center gap-2 rounded-2xl bg-theme-accent px-4 py-3 text-sm font-semibold text-white transition hover:brightness-110 disabled:opacity-60"
+                        className="w-full flex items-center justify-center gap-2 rounded-xl bg-theme-accent px-4 py-3 text-sm font-medium text-white transition hover:bg-theme-accent/90 disabled:opacity-50 shadow-sm"
                     >
-                        {writingSuggestionsLoading ? 'Fetching suggestions…' : 'Get suggestions for the active paragraph'}
+                        {writingSuggestionsLoading ? 'Thinking...' : 'Inspire Me'}
                     </button>
                     {activeBlock && (
-                        <p className="mt-3 text-[11px] uppercase tracking-[0.4em] text-theme-text-muted">
-                            Current paragraph: {typeMeta.label}
+                        <p className="mt-3 text-[10px] uppercase tracking-wider text-center text-theme-text-muted/70">
+                            Target: {typeMeta.label}
                         </p>
                     )}
                 </div>
 
                 {showSuggestions && (
-                    <div className="relative mt-2 flex-1">
-                        <div className="h-full">
-                            <div className="flex items-start justify-between gap-3 px-5 py-3">
-                                <div>
-                                    <p className="text-[10px] uppercase tracking-[0.3em] text-theme-text-muted">RAG Context</p>
-                                    <p className="text-sm font-semibold text-theme-text">Paragraph suggestions</p>
-                                </div>
-                                <button onClick={handleCloseSuggestions} className="text-theme-text-muted hover:text-theme-accent">
-                                    <X size={16} />
-                                </button>
-                            </div>
-                            <div className="space-y-3 px-5 pb-4">
-                                {writingSuggestionsLoading ? (
-                                    <p className="text-sm text-theme-text-muted">Working on it…</p>
-                                ) : writingSuggestions.length ? (
-                                    writingSuggestions.map((suggestion, index) => (
-                                        <p key={`suggestion-${index}`} className="text-sm leading-relaxed text-theme-text">
-                                            <span className="font-semibold text-theme-accent">{index + 1}.</span> {suggestion}
-                                        </p>
-                                    ))
-                                ) : (
-                                    <p className="text-sm text-theme-text-muted">Suggestions will appear here once you request them.</p>
-                                )}
-                            </div>
-                            {writingSuggestionsContext.length > 0 && (
-                                <div className="border-t border-white/30 px-5 py-3 bg-white/100">
-                                        <p className="text-[10px] uppercase tracking-[0.4em] text-theme-text-muted">Context used</p>
-                                        <ul className="mt-3 space-y-2">
-                                            {writingSuggestionsContext.map((context, idx) => {
-                                                const key = context.paragraph_id ?? `${context.source}-${idx}`;
-                                                return (
-                                                    <li key={`context-${key}`}>
-                                                        <p className="text-[11px] font-semibold text-theme-text">{context.source || 'Reference'}</p>
-                                                        <p className="text-[11px] text-theme-text-muted">{context.excerpt || 'No excerpt available.'}</p>
-                                                    </li>
-                                                );
-                                            })}
-                                        </ul>
-                                    </div>
-                                )}
+                    <div className="flex-1 overflow-y-auto px-6 pb-6">
+                        <div className="flex items-center justify-between mb-4 pb-2 border-b border-theme-text-muted/10">
+                            <h4 className="text-xs uppercase tracking-wider font-semibold text-theme-text">Suggestions</h4>
+                            <button onClick={handleCloseSuggestions} className="text-theme-text-muted hover:text-theme-accent p-1 rounded-md hover:bg-theme-text-muted/10 transition-colors">
+                                <X size={14} />
+                            </button>
                         </div>
+
+                        {activeBlock && (
+                            <div className="mb-6 p-3 rounded-lg bg-theme-accent/5 border border-theme-accent/10">
+                                <h4 className="text-[10px] uppercase tracking-wider font-semibold text-theme-accent mb-2 flex items-center gap-1">
+                                    <Sparkles size={12} /> Target Paragraph
+                                </h4>
+                                <p className="text-xs text-theme-text/80 italic line-clamp-4 leading-relaxed">
+                                    "{activeBlock.data?.content || 'Empty paragraph...'}"
+                                </p>
+                            </div>
+                        )}                        <div className="space-y-4">
+                            {writingSuggestionsLoading ? (
+                                <div className="animate-pulse flex space-x-4">
+                                    <div className="flex-1 space-y-3 py-1">
+                                        <div className="h-2 bg-theme-text-muted/20 rounded"></div>
+                                        <div className="h-2 bg-theme-text-muted/20 rounded w-5/6"></div>
+                                        <div className="h-2 bg-theme-text-muted/20 rounded w-4/6"></div>
+                                    </div>
+                                </div>
+                            ) : writingSuggestions.length ? (
+                                writingSuggestions.map((suggestion, index) => (
+                                    <div key={`suggestion-${index}`} className="group p-3 rounded-lg bg-white border border-theme-text-muted/10 shadow-sm hover:border-theme-accent/30 transition-colors cursor-pointer" onClick={() => updateNodeData(activeBlock.id, { content: activeBlock.data?.content + ' ' + suggestion })}>
+                                        <p className="text-sm leading-relaxed text-theme-text">
+                                            {suggestion}
+                                        </p>
+                                        <div className="mt-2 text-[10px] font-medium text-theme-accent opacity-0 group-hover:opacity-100 transition-opacity">
+                                            Click to append
+                                        </div>
+                                    </div>
+                                ))
+                            ) : (
+                                <p className="text-xs text-theme-text-muted italic text-center py-4">Hit "Inspire Me" to get ideas.</p>
+                            )}
+                        </div>
+
+                        {writingSuggestionsContext.length > 0 && !writingSuggestionsLoading && (
+                            <div className="mt-8 pt-4 border-t border-theme-text-muted/10">
+                                <h4 className="text-[10px] uppercase tracking-wider font-semibold text-theme-text-muted mb-3">Context Sources</h4>
+                                <ul className="space-y-3">
+                                    {writingSuggestionsContext.map((context, idx) => {
+                                        const key = context.paragraph_id ?? `${context.source}-${idx}`;
+                                        return (
+                                            <li key={`context-${key}`} className="bg-white/60 p-2 rounded border border-theme-text-muted/5">
+                                                <p className="text-[10px] font-medium text-theme-text mb-1 truncate">{context.source || 'Reference'}</p>
+                                                <p className="text-[10px] leading-relaxed text-theme-text-muted line-clamp-2">{context.excerpt || 'No excerpt available.'}</p>
+                                            </li>
+                                        );
+                                    })}
+                                </ul>
+                            </div>
+                        )}
                     </div>
-                )}
-            </aside>
-        </div>
+                )
+                }
+            </aside >
+        </div >
     );
 };
 

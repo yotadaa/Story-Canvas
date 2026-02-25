@@ -264,6 +264,7 @@ const WritingPanel = () => {
                                             className={`relative rounded-xl transition-colors ${isActive ? 'ring-1 ring-theme-accent/40 bg-theme-accent/5' : ''}`}
                                             onClick={() => {
                                                 setOpenTypeMenuId(null);
+                                                setSuggestionTargetId(node.id);
                                                 setFocusedNodeId(node.id);
                                             }}
                                         >
@@ -327,6 +328,7 @@ const WritingPanel = () => {
                                                     onEnter={() => handleAddParagraph(node, { scrollToBottom: false })}
                                                     onEmptyBackspace={() => handleRemoveParagraph(node.id)}
                                                     onFocus={() => {
+                                                        setSuggestionTargetId(node.id);
                                                         setFocusedNodeId(node.id);
                                                     }}
                                                     spellCheck={false}

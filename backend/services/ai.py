@@ -444,7 +444,7 @@ def _run_intent_analyzer(
             {"role": "user", "content": prompt},
         ],
         temperature=0.3,
-        max_tokens=250,
+        max_tokens=400,
     )
     return resp.choices[0].message.content.strip()
 
@@ -568,7 +568,7 @@ def _run_reasoning_planner(
             {"role": "user", "content": prompt},
         ],
         temperature=0.4,
-        max_tokens=300,
+        max_tokens=400,
     )
     return resp.choices[0].message.content.strip()
 
@@ -609,7 +609,7 @@ def _run_reasoning_executor(
             {"role": "user", "content": prompt},
         ],
         temperature=0.5,
-        max_tokens=400,
+        max_tokens=500,
     )
     return resp.choices[0].message.content.strip()
 
@@ -645,8 +645,8 @@ def _run_validator(
 ) -> str:
     prompt = _VALIDATOR_TEMPLATE.format(
         intent=intent_text,
-        plan=plan_text[:300],
-        execution=execution_text[:400],
+        plan=plan_text,
+        execution=execution_text,
         language=detected_language,
     )
     print(f"\n\n{'='*50}\n[DEBUG] VALIDATOR PROMPT:\n{prompt}\n{'='*50}\n\n")
@@ -657,7 +657,7 @@ def _run_validator(
             {"role": "user", "content": prompt},
         ],
         temperature=0.3,
-        max_tokens=250,
+        max_tokens=400,
     )
     return resp.choices[0].message.content.strip()
 
@@ -691,9 +691,9 @@ def _run_synthesizer(
     detected_language: str,
 ) -> List[str]:
     prompt = _SYNTHESIZER_TEMPLATE.format(
-        intent=intent_text[:200],
-        execution=execution_text[:400],
-        validation=validation_text[:200],
+        intent=intent_text,
+        execution=execution_text,
+        validation=validation_text,
         language=detected_language,
     )
     print(f"\n\n{'='*50}\n[DEBUG] SYNTHESIZER PROMPT:\n{prompt}\n{'='*50}\n\n")
@@ -704,7 +704,7 @@ def _run_synthesizer(
             {"role": "user", "content": prompt},
         ],
         temperature=0.75,
-        max_tokens=400,
+        max_tokens=600,
     )
     full = resp.choices[0].message.content.strip()
     # Parse IDEAS section
@@ -744,8 +744,8 @@ def _run_light_reasoning(
     import re as _re
 
     prompt = _LIGHT_TEMPLATE.format(
-        intent=intent_text[:300],
-        context=context.strip()[:500],
+        intent=intent_text,
+        context=context.strip(),
         language=detected_language,
     )
     print(f"\n\n{'='*50}\n[DEBUG] LIGHT REASONING PROMPT:\n{prompt}\n{'='*50}\n\n")
@@ -756,7 +756,7 @@ def _run_light_reasoning(
             {"role": "user", "content": prompt},
         ],
         temperature=0.7,
-        max_tokens=500,
+        max_tokens=600,
     )
     full = resp.choices[0].message.content.strip()
     split = _re.split(r"\nIDEAS\s*:\s*\n", full, maxsplit=1, flags=_re.IGNORECASE)

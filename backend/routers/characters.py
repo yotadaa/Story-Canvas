@@ -97,3 +97,37 @@ def delete_character(
     db.delete(character)
     db.commit()
     return None
+
+
+@router.put(
+    "/project/{project_id}/randomize-colors",
+    response_model=List[schemas.CharacterResponse],
+)
+def randomize_character_colors(
+    project_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    import random
+
+    def random_color():
+        return "#{:06x}".format(random.randint(0, 0xFFFFFF))
+
+    verify_project_ownership(project_id, current_user, db)
+
+    characters = (
+        db.query(models.Character)
+        .filter(models.Character.project_id == project_id)
+        .all()
+    )
+
+    for character in characters:
+        character.color = random_color()
+
+    db.commit()
+
+    # Re-fetch or refresh to return updated instances
+    for character in characters:
+        db.refresh(character)
+
+    return characters

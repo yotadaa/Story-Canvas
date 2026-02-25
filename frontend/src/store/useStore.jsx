@@ -233,11 +233,8 @@ const useStore = create((set, get) => ({
             set({ aiResults: res.data });
         } catch (error) {
             console.error('Error running AI query:', error);
-            // Default mock for simplicity if backend fails
-            const mockRes = aiMode === 'enhance'
-                ? { enhanced: "✨ [Error Fallback] The backend AI service failed to respond." }
-                : { options: ["✨ [Error Fallback] Option 1", "✨ Option 2", "✨ Option 3"] };
-            set({ aiResults: mockRes });
+            get().showAlert("AI Service Error", "The AI service failed to respond. Please check your connection or try again later.");
+            set({ aiResults: null });
         } finally {
             set({ aiLoading: false });
         }
@@ -267,11 +264,12 @@ const useStore = create((set, get) => ({
         get().closeAIModal();
     },
 
-    fetchWritingSuggestions: async (nodeId) => {
+    fetchWritingSuggestions: async (nodeId, instruction = '') => {
         if (!nodeId) return;
         set({ writingSuggestionsLoading: true });
         try {
-            const res = await api.post(`/ai/suggest/${nodeId}`);
+            const body = instruction ? { instruction } : {};
+            const res = await api.post(`/ai/suggest/${nodeId}`, body);
             set({
                 writingSuggestions: Array.isArray(res.data?.options) ? res.data.options : [],
                 writingSuggestionsContext: {
@@ -284,8 +282,43 @@ const useStore = create((set, get) => ({
             });
         } catch (error) {
             console.error('Error fetching writing suggestions:', error);
+            get().showAlert("Suggestion Error", "Unable to fetch writing suggestions. Please ensure the AI service is running and try again.");
             set({
-                writingSuggestions: ["✨ [Error] Unable to fetch suggestions right now."],
+                writingSuggestions: [],
+                writingSuggestionsContext: {
+                    rag_context: [],
+                    story_context: [],
+                    recent_paragraphs: [],
+                    related_characters: [],
+                    related_locations: []
+                }
+            });
+        } finally {
+            set({ writingSuggestionsLoading: false });
+        }
+    },
+
+    fetchChapterSuggestions: async (chapterId, instruction = '') => {
+        if (!chapterId) return;
+        set({ writingSuggestionsLoading: true });
+        try {
+            const body = instruction ? { instruction } : {};
+            const res = await api.post(`/ai/suggest-chapter/${chapterId}`, body);
+            set({
+                writingSuggestions: Array.isArray(res.data?.options) ? res.data.options : [],
+                writingSuggestionsContext: {
+                    rag_context: Array.isArray(res.data?.rag_context) ? res.data.rag_context : [],
+                    story_context: Array.isArray(res.data?.story_context) ? res.data.story_context : [],
+                    recent_paragraphs: Array.isArray(res.data?.recent_paragraphs) ? res.data.recent_paragraphs : [],
+                    related_characters: Array.isArray(res.data?.related_characters) ? res.data.related_characters : [],
+                    related_locations: Array.isArray(res.data?.related_locations) ? res.data.related_locations : []
+                }
+            });
+        } catch (error) {
+            console.error('Error fetching chapter suggestions:', error);
+            get().showAlert("Suggestion Error", "Unable to fetch chapter starter suggestions.");
+            set({
+                writingSuggestions: [],
                 writingSuggestionsContext: {
                     rag_context: [],
                     story_context: [],
@@ -490,6 +523,17 @@ const useStore = create((set, get) => ({
             console.error('Error deleting character:', error);
         }
     },
+    randomizeAllCharacterColors: async (projectId) => {
+        try {
+            const res = await api.put(`/characters/project/${projectId}/randomize-colors`);
+            set(() => ({
+                characters: res.data.map(normalizeCharacterFromApi),
+            }));
+        } catch (error) {
+            console.error('Error randomizing character colors:', error);
+            get().showAlert("Error", "Failed to randomize character colors.");
+        }
+    },
 
     // --- Locations Management ---
     addLocation: async (projectId, locData) => {
@@ -545,9 +589,13 @@ const useStore = create((set, get) => ({
     removeChapter: async (id) => {
         try {
             await api.delete(`/chapters/${id}`);
-            set((state) => ({
-                chapters: state.chapters.filter((c) => c.id !== id),
-            }));
+            set((state) => {
+                const isCurrent = state.currentChapterId === id;
+                return {
+                    chapters: state.chapters.filter((c) => c.id !== id),
+                    currentChapterId: isCurrent ? null : state.currentChapterId,
+                };
+            });
         } catch (error) {
             console.error('Error deleting chapter:', error);
         }

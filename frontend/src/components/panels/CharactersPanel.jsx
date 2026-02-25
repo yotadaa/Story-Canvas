@@ -8,14 +8,16 @@ import {
     Edit2,
     Image as ImageIcon,
     Link2,
-    X
+    X,
+    Dices
 } from 'lucide-react';
 import useStore from '../../store/useStore';
 import CustomInput from '../ui/CustomInput';
+import { useParams } from 'react-router-dom';
+import api from '../../api/axiosConfig';
 import CustomTextArea from '../ui/CustomTextArea';
 import CustomSelect from '../ui/CustomSelect';
 import CustomFileInput from '../ui/CustomFileInput';
-import { useParams } from 'react-router-dom';
 
 const createEmptyCharacterForm = () => ({
     name: '',
@@ -56,7 +58,7 @@ const CharactersPanel = () => {
     const [editingChar, setEditingChar] = useState(null);
     const [detailChar, setDetailChar] = useState(null);
     const [formData, setFormData] = useState(createEmptyCharacterForm());
-    
+
     const handleCardKeyDown = (event, character) => {
         if (event.key === 'Enter' || event.key === ' ') {
             event.preventDefault();
@@ -147,15 +149,40 @@ const CharactersPanel = () => {
                     <h2 className="text-2xl font-bold text-theme-text tracking-tight">Characters</h2>
                     <p className="text-theme-text-muted text-sm mt-1">Manage the people in your story universe.</p>
                 </div>
-                <motion.button
-                    whileHover={{ scale: 1.02 }}
-                    whileTap={{ scale: 0.98 }}
-                    onClick={() => handleOpenForm()}
-                    className="bg-theme-accent hover:brightness-110 text-white px-4 py-2 rounded-xl shadow-sm text-sm font-medium transition-colors flex items-center gap-2"
-                >
-                    <Plus size={16} />
-                    Add Character
-                </motion.button>
+                <div className="flex gap-3">
+                    <motion.button
+                        whileHover={{ scale: 1.02 }}
+                        whileTap={{ scale: 0.98 }}
+                        onClick={() => {
+                            if (characters.length === 0) return;
+                            useStore.getState().showConfirm({
+                                title: "Randomize Colors?",
+                                message: "This will assign a new random color to every character in this project. Existing colors will be lost. Do you want to continue?",
+                                onConfirm: () => {
+                                    useStore.getState().randomizeAllCharacterColors(projectId);
+                                    useStore.getState().closeConfirm();
+                                },
+                                onCancel: () => useStore.getState().closeConfirm(),
+                                isDestructive: false
+                            });
+                        }}
+                        className={`px-4 py-2 rounded-xl shadow-sm border text-sm font-medium transition-colors flex items-center gap-2 ${characters.length === 0 ? 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed' : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'}`}
+                        disabled={characters.length === 0}
+                        title="Randomize all character colors"
+                    >
+                        <Dices size={16} />
+                        Randomize Colors
+                    </motion.button>
+                    <motion.button
+                        whileHover={{ scale: 1.02 }}
+                        whileTap={{ scale: 0.98 }}
+                        onClick={() => handleOpenForm()}
+                        className="bg-theme-accent hover:brightness-110 text-white px-4 py-2 rounded-xl shadow-sm text-sm font-medium transition-colors flex items-center gap-2"
+                    >
+                        <Plus size={16} />
+                        Add Character
+                    </motion.button>
+                </div>
             </div>
 
             <div className="mb-6 relative">
@@ -235,196 +262,295 @@ const CharactersPanel = () => {
                 )}
             </div>
 
+            {/* REFINED CHARACTER FORM MODAL — calmer, cleaner, more premium */}
+
             {isFormOpen && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+                    {/* Backdrop */}
                     <motion.div
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
-                        className="absolute inset-0 bg-gray-900/20 backdrop-blur-sm"
+                        transition={{ duration: 0.2 }}
+                        className="absolute inset-0 bg-black/25 backdrop-blur-md"
                         onClick={() => setIsFormOpen(false)}
                     />
 
+                    {/* Modal */}
                     <motion.div
-                        initial={{ opacity: 0, scale: 0.95, y: 20 }}
+                        initial={{ opacity: 0, scale: 0.96, y: 20 }}
                         animate={{ opacity: 1, scale: 1, y: 0 }}
-                        className="bg-theme-node backdrop-blur-2xl rounded-3xl p-8 w-full max-w-3xl relative z-10 shadow-[0_24px_60px_rgb(0,0,0,0.15)] border border-white/60 max-h-[90vh] flex flex-col theme-panel"
+                        exit={{ opacity: 0, scale: 0.96, y: 10 }}
+                        transition={{ duration: 0.25, ease: "easeOut" }}
+                        className="
+                relative z-10
+                w-full max-w-4xl
+                max-h-[90vh]
+                flex flex-col
+                rounded-3xl
+                border border-white/50
+                bg-white/70
+                backdrop-blur-2xl
+                shadow-[0_30px_80px_rgba(0,0,0,0.15)]
+                overflow-hidden
+            "
                     >
-                        <h3 className="text-xl font-bold text-theme-text mb-6">
-                            {editingChar ? 'Edit Character' : 'Add New Character'}
-                        </h3>
+                        {/* Header */}
+                        <div className="px-8 py-6 border-b border-black/5 flex items-center justify-between shrink-0">
+                            <div>
+                                <h3 className="text-xl font-semibold text-gray-800">
+                                    {editingChar ? "Edit Character" : "Create Character"}
+                                </h3>
+                                <p className="text-sm text-gray-500 mt-1">
+                                    Fill character details for your story
+                                </p>
+                            </div>
 
-                        <form onSubmit={handleSave} className="space-y-5 overflow-y-auto pr-2 custom-scrollbar">
+                            <button
+                                onClick={() => setIsFormOpen(false)}
+                                className="h-9 w-9 rounded-xl hover:bg-black/5 transition flex items-center justify-center"
+                            >
+                                <X size={16} className="text-gray-500" />
+                            </button>
+                        </div>
+
+                        {/* Body */}
+                        <form
+                            onSubmit={handleSave}
+                            className="flex-1 overflow-y-auto px-8 py-6 space-y-6 custom-scrollbar"
+                        >
+                            {/* Top section */}
                             <div className="flex gap-6 items-start">
-                                <div className="w-24 h-24 rounded-2xl bg-gray-50 border-2 border-dashed border-gray-200 flex flex-col items-center justify-center cursor-pointer hover:bg-gray-100 transition-colors shrink-0 group overflow-hidden relative">
+                                {/* Avatar */}
+                                <div className="
+                        w-24 h-24 rounded-2xl
+                        bg-white/70
+                        border border-black/10
+                        flex items-center justify-center
+                        overflow-hidden
+                        relative
+                        group
+                        shrink-0
+                    ">
                                     {formData.photo ? (
-                                        <img src={formData.photo} alt="Avatar" className="w-full h-full object-cover" />
+                                        <img
+                                            src={formData.photo}
+                                            alt="Avatar"
+                                            className="w-full h-full object-cover"
+                                        />
                                     ) : (
-                                        <>
-                                            <ImageIcon size={24} className="text-gray-400 group-hover:text-blue-500 transition-colors mb-2" />
-                                            <span className="text-[10px] text-gray-500 font-medium">Add Photo</span>
-                                        </>
+                                        <div className="flex flex-col items-center text-gray-400">
+                                            <ImageIcon size={22} />
+                                            <span className="text-[10px] mt-1">Add Photo</span>
+                                        </div>
                                     )}
+
                                     <CustomFileInput
                                         accept="image/*"
                                         className="absolute inset-0 opacity-0 cursor-pointer"
-                                        onChange={(event) => {
-                                            if (event.target.files?.[0]) {
-                                                setFormData({ ...formData, photo: URL.createObjectURL(event.target.files[0]) });
+                                        onChange={async (event) => {
+                                            const file = event.target.files?.[0];
+                                            if (file) {
+                                                try {
+                                                    const formDataObj = new FormData();
+                                                    formDataObj.append("file", file);
+                                                    const res = await api.post("/upload/", formDataObj, {
+                                                        headers: { "Content-Type": "multipart/form-data" }
+                                                    });
+                                                    const baseUrl = api.defaults.baseURL?.replace(/\/api\/?$/, "") || "";
+                                                    setFormData({
+                                                        ...formData,
+                                                        photo: baseUrl + res.data.url,
+                                                    });
+                                                } catch (error) {
+                                                    console.error("Failed to upload photo:", error);
+                                                }
                                             }
                                         }}
                                     />
                                 </div>
+
+                                {/* Main fields */}
                                 <div className="flex-1 space-y-4">
-                                    <div>
-                                        <label className="block text-xs font-semibold text-gray-600 mb-1.5 uppercase tracking-wide">Name *</label>
-                                        <CustomInput
-                                            required
-                                            value={formData.name}
-                                            onChange={(event) => setFormData({ ...formData, name: event.target.value })}
-                                            placeholder="John Doe"
-                                            className="w-full bg-white/60 border border-gray-200 rounded-xl px-4 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-400 transition-all"
-                                        />
-                                    </div>
                                     <div className="flex gap-4">
                                         <div className="flex-1">
-                                            <label className="block text-xs font-semibold text-gray-600 mb-1.5 uppercase tracking-wide">Role (Optional)</label>
+                                            <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5 block">
+                                                Name *
+                                            </label>
                                             <CustomInput
-                                                value={formData.role}
-                                                onChange={(event) => setFormData({ ...formData, role: event.target.value })}
-                                                placeholder="Protagonist, Villain..."
-                                                className="w-full bg-white/60 border border-gray-200 rounded-xl px-4 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-400 transition-all"
+                                                required
+                                                value={formData.name}
+                                                onChange={(e) =>
+                                                    setFormData({ ...formData, name: e.target.value })
+                                                }
+                                                placeholder="John Doe"
+                                                className="
+                                        w-full rounded-xl
+                                        bg-white/80
+                                        border border-black/10
+                                        px-4 py-2.5 text-sm
+                                        focus:ring-2 focus:ring-blue-500/30
+                                        focus:border-blue-400
+                                        transition
+                                    "
                                             />
                                         </div>
-                                        <div className="flex-1">
-                                            <label className="block text-xs font-semibold text-gray-600 mb-1.5 uppercase tracking-wide">Date of Birth (Optional)</label>
+                                        <div className="w-24 flex flex-col items-end">
+                                            <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5 block truncate w-full text-right">
+                                                Color
+                                            </label>
+                                            <div className="flex gap-2 w-full justify-end">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        const randomColor = '#' + Math.floor(Math.random() * 16777215).toString(16).padStart(6, '0');
+                                                        setFormData({ ...formData, color: randomColor });
+                                                    }}
+                                                    className="w-10 h-[42px] rounded-xl flex items-center justify-center border border-black/10 bg-white/50 hover:bg-gray-100 hover:border-blue-400 text-gray-500 transition shadow-sm shrink-0"
+                                                    title="Randomize color"
+                                                >
+                                                    <Dices size={16} />
+                                                </button>
+                                                <div className="relative w-10 h-[42px] rounded-xl overflow-hidden border border-black/10 shadow-sm cursor-pointer hover:border-blue-400 transition shrink-0" title="Choose character color">
+                                                    <input
+                                                        type="color"
+                                                        value={formData.color || '#6366f1'}
+                                                        onChange={(e) => setFormData({ ...formData, color: e.target.value })}
+                                                        className="absolute -inset-2 w-[150%] h-[150%] cursor-pointer"
+                                                    />
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div className="grid grid-cols-2 gap-4">
+                                        <div>
+                                            <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5 block">
+                                                Role
+                                            </label>
+                                            <CustomInput
+                                                value={formData.role}
+                                                onChange={(e) =>
+                                                    setFormData({ ...formData, role: e.target.value })
+                                                }
+                                                placeholder="Protagonist..."
+                                                className="w-full rounded-xl bg-white/80 border border-black/10 px-4 py-2.5 text-sm"
+                                            />
+                                        </div>
+
+                                        <div>
+                                            <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5 block">
+                                                Date of Birth
+                                            </label>
                                             <CustomInput
                                                 type="date"
                                                 value={formData.dob}
-                                                onChange={(event) => setFormData({ ...formData, dob: event.target.value })}
-                                                className="w-full bg-white/60 border border-gray-200 rounded-xl px-4 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-400 transition-all appearance-none"
+                                                onChange={(e) =>
+                                                    setFormData({ ...formData, dob: e.target.value })
+                                                }
+                                                className="w-full rounded-xl bg-white/80 border border-black/10 px-4 py-2.5 text-sm"
                                             />
                                         </div>
                                     </div>
                                 </div>
                             </div>
 
+                            {/* Description */}
                             <div>
-                                <label className="block text-xs font-semibold text-gray-600 mb-1.5 uppercase tracking-wide">Description / Background *</label>
+                                <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5 block">
+                                    Description *
+                                </label>
                                 <CustomTextArea
                                     required
                                     rows={4}
                                     value={formData.description}
-                                    onChange={(event) => setFormData({ ...formData, description: event.target.value })}
-                                    placeholder="Brief background story and visual description..."
-                                    className="w-full bg-white/60 border border-gray-200 rounded-xl px-4 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-400 transition-all"
+                                    onChange={(e) =>
+                                        setFormData({ ...formData, description: e.target.value })
+                                    }
+                                    placeholder="Brief background story..."
+                                    className="
+                            w-full rounded-xl
+                            bg-white/80 border border-black/10
+                            px-4 py-2.5 text-sm
+                            focus:ring-2 focus:ring-blue-500/30
+                        "
                                 />
                             </div>
 
+                            {/* Traits + Goals */}
                             <div className="grid grid-cols-2 gap-4">
                                 <div>
-                                    <label className="block text-xs font-semibold text-gray-600 mb-1.5 uppercase tracking-wide">Personality Traits (Optional)</label>
+                                    <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5 block">
+                                        Personality
+                                    </label>
                                     <CustomTextArea
                                         rows={2}
                                         value={formData.personality}
-                                        onChange={(event) => setFormData({ ...formData, personality: event.target.value })}
-                                        placeholder="Brave, stubborn, loyal..."
-                                        className="w-full bg-white/60 border border-gray-200 rounded-xl px-4 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-400 transition-all"
+                                        onChange={(e) =>
+                                            setFormData({ ...formData, personality: e.target.value })
+                                        }
+                                        className="w-full rounded-xl bg-white/80 border border-black/10 px-4 py-2.5 text-sm"
                                     />
                                 </div>
+
                                 <div>
-                                    <label className="block text-xs font-semibold text-gray-600 mb-1.5 uppercase tracking-wide">Goals / Motivations (Optional)</label>
+                                    <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5 block">
+                                        Goals
+                                    </label>
                                     <CustomTextArea
                                         rows={2}
                                         value={formData.goals}
-                                        onChange={(event) => setFormData({ ...formData, goals: event.target.value })}
-                                        placeholder="Determined to find the truth..."
-                                        className="w-full bg-white/60 border border-gray-200 rounded-xl px-4 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-400 transition-all"
+                                        onChange={(e) =>
+                                            setFormData({ ...formData, goals: e.target.value })
+                                        }
+                                        className="w-full rounded-xl bg-white/80 border border-black/10 px-4 py-2.5 text-sm"
                                     />
                                 </div>
                             </div>
 
+                            {/* Aliases */}
                             <div>
-                                <label className="block text-xs font-semibold text-gray-600 mb-1.5 uppercase tracking-wide">Aliases (Optional)</label>
+                                <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5 block">
+                                    Aliases
+                                </label>
                                 <CustomInput
-                                    value={formData.aliases.join(', ')}
-                                    onChange={(event) => {
-                                        const aliases = event.target.value
-                                            .split(',')
-                                            .map((alias) => alias.trim())
+                                    value={formData.aliases.join(", ")}
+                                    onChange={(e) => {
+                                        const aliases = e.target.value
+                                            .split(",")
+                                            .map((a) => a.trim())
                                             .filter(Boolean);
                                         setFormData({ ...formData, aliases });
                                     }}
-                                    placeholder="Alon, Count Alon, The Third Son"
-                                    className="w-full bg-white/60 border border-gray-200 rounded-xl px-4 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-400 transition-all"
+                                    placeholder="Alon, The Third Son..."
+                                    className="w-full rounded-xl bg-white/80 border border-black/10 px-4 py-2.5 text-sm"
                                 />
-                                <p className="text-xs text-gray-400 mt-1">Pisahkan alias dengan koma.</p>
-                            </div>
-
-                            <div className="pt-4 border-t border-gray-100">
-                                <div className="flex items-center justify-between mb-3">
-                                    <label className="text-xs font-semibold text-gray-600 uppercase tracking-wide flex items-center gap-2">
-                                        <Link2 size={12} />
-                                        Character Relations
-                                    </label>
-                                    <button
-                                        type="button"
-                                        onClick={addRelationRow}
-                                        className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
-                                    >
-                                        Add Relation
-                                    </button>
-                                </div>
-
-                                <div className="space-y-3">
-                                    {formData.relations.length === 0 && (
-                                        <p className="text-xs text-gray-400">No relations added.</p>
-                                    )}
-                                    {formData.relations.map((relation, index) => (
-                                        <div key={`${index}-${relation.character_id}`} className="grid grid-cols-[1fr_1fr_auto] gap-2 items-center">
-                                            <CustomSelect
-                                                value={relation.character_id || ''}
-                                                onChange={(event) => updateRelation(index, 'character_id', event.target.value)}
-                                                options={relationOptions}
-                                                placeholder="Select character"
-                                                className="w-full px-3 py-2 rounded-xl bg-white border border-gray-100"
-                                                labelStyle={{ fontSize: '13px', fontWeight: '600' }}
-                                            />
-                                            <CustomInput
-                                                value={relation.label}
-                                                onChange={(event) => updateRelation(index, 'label', event.target.value)}
-                                                placeholder="Sibling / Rival / Mentor..."
-                                                className="w-full px-3 py-2 rounded-xl bg-white border border-gray-100 text-sm"
-                                            />
-                                            <button
-                                                type="button"
-                                                onClick={() => removeRelation(index)}
-                                                className="h-9 w-9 rounded-xl border border-gray-200 text-gray-400 hover:text-rose-500 hover:border-rose-200 transition-colors flex items-center justify-center"
-                                                title="Remove relation"
-                                            >
-                                                <X size={14} />
-                                            </button>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-
-                            <div className="pt-6 flex justify-end gap-3 border-t border-gray-100 mt-6 shrink-0">
-                                <button
-                                    type="button"
-                                    onClick={() => setIsFormOpen(false)}
-                                    className="px-5 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-100 rounded-xl transition-colors"
-                                >
-                                    Cancel
-                                </button>
-                                <button
-                                    type="submit"
-                                    className="px-5 py-2.5 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-sm transition-colors"
-                                >
-                                    {editingChar ? 'Save Changes' : 'Create Character'}
-                                </button>
                             </div>
                         </form>
+
+                        {/* Footer */}
+                        <div className="px-8 py-5 border-t border-black/5 flex justify-end gap-3 shrink-0 bg-white/40 backdrop-blur-xl">
+                            <button
+                                type="button"
+                                onClick={() => setIsFormOpen(false)}
+                                className="px-5 py-2.5 rounded-xl text-sm text-gray-600 hover:bg-black/5 transition"
+                            >
+                                Cancel
+                            </button>
+
+                            <button
+                                type="submit"
+                                onClick={handleSave}
+                                className="
+                        px-5 py-2.5 rounded-xl text-sm font-medium text-white
+                        bg-blue-600 hover:bg-blue-700
+                        shadow-[0_8px_20px_rgba(37,99,235,0.35)]
+                        transition
+                    "
+                            >
+                                {editingChar ? "Save Changes" : "Create Character"}
+                            </button>
+                        </div>
                     </motion.div>
                 </div>
             )}

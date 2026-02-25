@@ -271,7 +271,7 @@ const WritingPanel = () => {
         });
         observer.observe(minimapRef.current);
         return () => observer.disconnect();
-    }, []);
+    }, [showMinimap]);
 
     useEffect(() => {
         if (!isMinimapDragging) return;

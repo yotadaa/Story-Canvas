@@ -278,6 +278,17 @@ def fetch_related_story_paragraphs(
         .all()
     )
 
+    chapter_nodes_map = {}
+    if eligible_chapter_ids:
+        for chap_id in eligible_chapter_ids:
+            chap_nodes = (
+                db.query(models.StoryNode)
+                .filter(models.StoryNode.chapter_id == chap_id)
+                .order_by(models.StoryNode.pos_y.asc(), models.StoryNode.created_at.asc())
+                .all()
+            )
+            chapter_nodes_map[chap_id] = chap_nodes
+
     base_emb = _get_embedding(base_text)
     base_set = set(_tokenize(base_text))
     scored = []
@@ -292,11 +303,18 @@ def fetch_related_story_paragraphs(
             score = float(_similarity_score(base_set, text))
         if score <= 0:
             continue
+        chap_id = item.chapter_id
+        chap_nodes = chapter_nodes_map.get(chap_id, [])
+        paragraph_index = (chap_nodes.index(item) + 1) if item in chap_nodes else None
+        chapter = next((c for c in chapters if c.id == chap_id), None)
         scored.append(
             {
                 "node_id": item.id,
                 "excerpt": _format_excerpt(text),
                 "score": float(score),
+                "chapter_title": chapter.title if chapter else "Untitled Chapter",
+                "chapter_order": chapter.order_index if chapter else 0,
+                "paragraph_index": paragraph_index,
             }
         )
 
@@ -327,10 +345,16 @@ def fetch_recent_paragraphs(node_id: int, db, limit: int = RECENT_PARAGRAPH_LIMI
         return []
 
     recent_nodes = nodes[max(0, idx - limit):idx]
+    chapter = db.query(models.Chapter).filter(models.Chapter.id == node.chapter_id).first()
+    chapter_title = chapter.title if chapter else "Untitled Chapter"
+    chapter_order = chapter.order_index if chapter else 0
     return [
         {
             "node_id": item.id,
-            "excerpt": _format_excerpt(item.content or item.title or "")
+            "excerpt": _format_excerpt(item.content or item.title or ""),
+            "chapter_title": chapter_title,
+            "chapter_order": chapter_order,
+            "paragraph_index": (nodes.index(item) + 1) if item in nodes else None,
         }
         for item in recent_nodes
         if item.content or item.title

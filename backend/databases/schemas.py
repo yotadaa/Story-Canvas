@@ -262,6 +262,9 @@ class RAGParagraphPreview(BaseModel):
 class RecentParagraphPreview(BaseModel):
     node_id: int
     excerpt: str
+    chapter_title: Optional[str] = None
+    chapter_order: Optional[int] = None
+    paragraph_index: Optional[int] = None
 
     class Config:
         from_attributes = True
@@ -271,6 +274,9 @@ class StoryParagraphPreview(BaseModel):
     node_id: int
     excerpt: str
     score: float
+    chapter_title: Optional[str] = None
+    chapter_order: Optional[int] = None
+    paragraph_index: Optional[int] = None
 
     class Config:
         from_attributes = True

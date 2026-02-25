@@ -660,22 +660,22 @@ const WritingPanel = () => {
                 )}
             </AnimatePresence>
 
-            <AnimatePresence>
-                {!writingSuggestionsLoading && showSuggestionContext && (
-                    <>
-                        <motion.div
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
-                            exit={{ opacity: 0 }}
-                            onClick={() => setShowSuggestionContext(false)}
-                            className="fixed inset-0 z-[200] bg-black/30 backdrop-blur-sm"
-                        />
-                        <motion.div
-                            initial={{ opacity: 0, scale: 0.98, y: 20 }}
-                            animate={{ opacity: 1, scale: 1, y: 0 }}
-                            exit={{ opacity: 0, scale: 0.98, y: 20 }}
-                            className="fixed right-6 top-24 z-[210] w-[360px] max-h-[70vh] overflow-y-auto rounded-2xl bg-white/90 backdrop-blur-xl border border-theme-text-muted/10 shadow-[0_20px_50px_rgba(0,0,0,0.2)] p-4"
-                        >
+                        <AnimatePresence>
+                            {!writingSuggestionsLoading && showSuggestionContext && (
+                                <>
+                                    <motion.div
+                                        initial={{ opacity: 0 }}
+                                        animate={{ opacity: 1 }}
+                                        exit={{ opacity: 0 }}
+                                        onClick={() => setShowSuggestionContext(false)}
+                                        className="fixed inset-0 z-[200] bg-black/30 backdrop-blur-sm"
+                                    />
+                                    <motion.div
+                                        initial={{ opacity: 0, scale: 0.98, y: 20 }}
+                                        animate={{ opacity: 1, scale: 1, y: 0 }}
+                                        exit={{ opacity: 0, scale: 0.98, y: 20 }}
+                                        className="fixed left-1/2 top-1/2 z-[210] w-[min(760px,90vw)] max-h-[80vh] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-3xl bg-white/90 backdrop-blur-xl border border-theme-text-muted/10 shadow-[0_30px_70px_rgba(0,0,0,0.25)] p-6"
+                                    >
                             <div className="flex items-center justify-between mb-3">
                                 <h4 className="text-[11px] uppercase tracking-wider font-semibold text-theme-text">Suggestion Context</h4>
                                 <button
@@ -696,17 +696,20 @@ const WritingPanel = () => {
                                     </div>
                                 )}
 
-                                {writingSuggestionsContext?.recent_paragraphs?.length > 0 && (
-                                    <div>
-                                        <h4 className="text-[10px] uppercase tracking-wider font-semibold text-theme-text-muted mb-2">Recent Paragraphs</h4>
-                                        <ul className="space-y-2">
-                                            {writingSuggestionsContext.recent_paragraphs.map((context, idx) => (
-                                                <li key={`recent-${context.node_id || idx}`} className="bg-white/60 p-2 rounded border border-theme-text-muted/10">
-                                                    <p className="text-[10px] leading-relaxed text-theme-text-muted line-clamp-2">{context.excerpt || 'No excerpt available.'}</p>
-                                                </li>
-                                            ))}
-                                        </ul>
-                                    </div>
+                                        {writingSuggestionsContext?.recent_paragraphs?.length > 0 && (
+                                            <div>
+                                                <h4 className="text-[10px] uppercase tracking-wider font-semibold text-theme-text-muted mb-2">Recent Paragraphs</h4>
+                                                <ul className="space-y-2">
+                                                    {writingSuggestionsContext.recent_paragraphs.map((context, idx) => (
+                                                        <li key={`recent-${context.node_id || idx}`} className="bg-white/60 p-2 rounded border border-theme-text-muted/10">
+                                                            <p className="text-[9px] uppercase tracking-wider text-theme-text-muted mb-1">
+                                                                {context.chapter_title ? `${context.chapter_title} • Paragraf ${context.paragraph_index || '-'}` : `Paragraf ${context.paragraph_index || '-'}`}
+                                                            </p>
+                                                            <p className="text-[10px] leading-relaxed text-theme-text-muted line-clamp-2">{context.excerpt || 'No excerpt available.'}</p>
+                                                        </li>
+                                                    ))}
+                                                </ul>
+                                            </div>
                                 )}
 
                                 {writingSuggestionsContext?.rag_context?.length > 0 && (
@@ -726,18 +729,21 @@ const WritingPanel = () => {
                                     </div>
                                 )}
 
-                                {writingSuggestionsContext?.story_context?.length > 0 && (
-                                    <div>
-                                        <h4 className="text-[10px] uppercase tracking-wider font-semibold text-theme-text-muted mb-2">Related Story Paragraphs</h4>
-                                        <ul className="space-y-2">
-                                            {writingSuggestionsContext.story_context.map((context, idx) => (
-                                                <li key={`story-${context.node_id || idx}`} className="bg-white/60 p-2 rounded border border-theme-text-muted/10">
-                                                    <p className="text-[10px] leading-relaxed text-theme-text-muted line-clamp-2">{context.excerpt || 'No excerpt available.'}</p>
-                                                </li>
-                                            ))}
-                                        </ul>
-                                    </div>
-                                )}
+                                        {writingSuggestionsContext?.story_context?.length > 0 && (
+                                            <div>
+                                                <h4 className="text-[10px] uppercase tracking-wider font-semibold text-theme-text-muted mb-2">Related Story Paragraphs</h4>
+                                                <ul className="space-y-2">
+                                                    {writingSuggestionsContext.story_context.map((context, idx) => (
+                                                        <li key={`story-${context.node_id || idx}`} className="bg-white/60 p-2 rounded border border-theme-text-muted/10">
+                                                            <p className="text-[9px] uppercase tracking-wider text-theme-text-muted mb-1">
+                                                                {context.chapter_title ? `${context.chapter_title} • Paragraf ${context.paragraph_index || '-'}` : `Paragraf ${context.paragraph_index || '-'}`}
+                                                            </p>
+                                                            <p className="text-[10px] leading-relaxed text-theme-text-muted line-clamp-2">{context.excerpt || 'No excerpt available.'}</p>
+                                                        </li>
+                                                    ))}
+                                                </ul>
+                                            </div>
+                                        )}
 
                                 {writingSuggestionsContext?.related_characters?.length > 0 && (
                                     <div>

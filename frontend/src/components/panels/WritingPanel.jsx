@@ -31,6 +31,7 @@ const WritingPanel = () => {
         thinkingMode,
         thinkingSteps,
         thinkingStreamOpen,
+        thinkingGenerated,
         setThinkingMode,
         setThinkingStreamOpen,
         showConfirm,
@@ -762,8 +763,8 @@ const WritingPanel = () => {
                                     aria-checked={thinkingMode}
                                     onClick={() => setThinkingMode(!thinkingMode)}
                                     className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors duration-300 focus:outline-none ${thinkingMode
-                                            ? 'bg-gradient-to-r from-violet-500 to-purple-600 shadow-[0_0_10px_rgba(139,92,246,0.4)]'
-                                            : 'bg-gray-200'
+                                        ? 'bg-gradient-to-r from-violet-500 to-purple-600 shadow-[0_0_10px_rgba(139,92,246,0.4)]'
+                                        : 'bg-gray-200'
                                         }`}
                                 >
                                     <span
@@ -785,8 +786,8 @@ const WritingPanel = () => {
                                 }}
                                 disabled={(!orderedChapterNodes.length && !currentChapterId) || writingSuggestionsLoading}
                                 className={`w-full flex items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-medium text-white transition disabled:opacity-50 shadow-sm ${thinkingMode
-                                        ? 'bg-gradient-to-r from-violet-500 to-purple-600 hover:from-violet-600 hover:to-purple-700 shadow-violet-200'
-                                        : 'bg-theme-accent hover:bg-theme-accent/90'
+                                    ? 'bg-gradient-to-r from-violet-500 to-purple-600 hover:from-violet-600 hover:to-purple-700 shadow-violet-200'
+                                    : 'bg-theme-accent hover:bg-theme-accent/90'
                                     }`}
                             >
                                 {writingSuggestionsLoading
@@ -843,12 +844,23 @@ const WritingPanel = () => {
                                             <div className="h-2 bg-theme-text-muted/20 rounded w-4/6"></div>
                                         </div>
                                     </div>
+                                ) : writingSuggestionsLoading && thinkingMode ? (
+                                    // During thinking mode loading, stream panel is shown — no skeleton here
+                                    <div className="text-center py-6 text-xs text-violet-400 italic">Processing through thinking pipeline...</div>
                                 ) : writingSuggestions.length ? (
                                     writingSuggestions.map((suggestion, index) => (
                                         <div
                                             key={`suggestion-${index}`}
-                                            className="group p-3 rounded-lg bg-white border border-theme-text-muted/10 shadow-sm hover:border-theme-accent/30 transition-colors cursor-pointer"
+                                            className={`group p-3 rounded-lg border shadow-sm transition-colors cursor-pointer ${thinkingGenerated
+                                                    ? 'bg-violet-50/60 border-violet-200/50 hover:border-violet-400/50'
+                                                    : 'bg-white border-theme-text-muted/10 hover:border-theme-accent/30'
+                                                }`}
                                         >
+                                            {thinkingGenerated && (
+                                                <span className="inline-flex items-center gap-1 mb-2 px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-widest bg-violet-100 text-violet-600 border border-violet-200/60">
+                                                    ⚡ Think
+                                                </span>
+                                            )}
                                             <p className="text-sm leading-relaxed text-theme-text">
                                                 {suggestion}
                                             </p>
@@ -904,7 +916,7 @@ const WritingPanel = () => {
             </AnimatePresence>
 
             <AnimatePresence>
-                {!writingSuggestionsLoading && showSuggestionContext && (
+                {showSuggestionContext && (
                     <>
                         <motion.div
                             initial={{ opacity: 0 }}

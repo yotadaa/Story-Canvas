@@ -95,6 +95,7 @@ const useStore = create((set, get) => ({
     thinkingMode: false,
     thinkingSteps: [],         // [{step, content}] streamed live
     thinkingStreamOpen: false, // whether thinking panel is expanded
+    thinkingGenerated: false,  // whether current suggestions used thinking pipeline
     setThinkingMode: (v) => set({ thinkingMode: v, thinkingSteps: [] }),
     setThinkingStreamOpen: (v) => set({ thinkingStreamOpen: v }),
     currentProjectId: null,
@@ -299,7 +300,7 @@ const useStore = create((set, get) => ({
                 }
             });
         } finally {
-            set({ writingSuggestionsLoading: false });
+            set({ writingSuggestionsLoading: false, thinkingGenerated: false });
         }
     },
 
@@ -446,7 +447,7 @@ const useStore = create((set, get) => ({
             get().showAlert('Suggestion Error', 'Unable to fetch thinking suggestions.');
             set({ writingSuggestions: [] });
         } finally {
-            set({ writingSuggestionsLoading: false });
+            set({ writingSuggestionsLoading: false, thinkingGenerated: true });
         }
     },
 
@@ -480,7 +481,7 @@ const useStore = create((set, get) => ({
                 }
             });
         } finally {
-            set({ writingSuggestionsLoading: false });
+            set({ writingSuggestionsLoading: false, thinkingGenerated: false });
         }
     },
 
@@ -488,6 +489,7 @@ const useStore = create((set, get) => ({
         writingSuggestions: [],
         thinkingSteps: [],
         thinkingStreamOpen: false,
+        thinkingGenerated: false,
         writingSuggestionsContext: {
             rag_context: [],
             story_context: [],

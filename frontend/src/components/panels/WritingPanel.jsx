@@ -984,6 +984,7 @@ const WritingPanel = () => {
                                                 .filter(s => s.step !== 'output')
                                                 .map((step, idx) => {
                                                     const iconMap = {
+                                                        language_analyzer: { icon: '🗣️', color: 'text-fuchsia-700', bg: 'bg-fuchsia-50/70' },
                                                         intent_analyzer: { icon: '🔍', color: 'text-sky-700', bg: 'bg-sky-50/80' },
                                                         complexity_estimator: { icon: '📊', color: 'text-indigo-600', bg: 'bg-indigo-50/70' },
                                                         routing: { icon: '↪️', color: 'text-slate-500', bg: 'bg-slate-50/70' },

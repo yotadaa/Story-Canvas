@@ -360,18 +360,47 @@ def suggest_chapter_start(
 # Architecture: workflow/thinking/arichitecture.md
 #
 # 6 cognitive modules, each with a single responsibility:
-#   1. Intent Analyzer       → understand task intent & dimensions
-#   2. Complexity Estimator  → score complexity → route to Direct/Light/Deep
-#   3. Reasoning Planner     → decompose into bounded reasoning axes
-#   4. Reasoning Executor    → reason through each axis, goal-driven
-#   5. Validator / Critic    → check completeness, contradictions, relevance
-#   6. Response Synthesizer  → compose 3 clean story ideas from validated reasoning
+#   1. Language Analyzer     → detect language and tone from context/RAG
+#   2. Intent Analyzer       → understand task intent & dimensions
+#   3. Complexity Estimator  → score complexity → route to Direct/Light/Deep
+#   4. Reasoning Planner     → decompose into bounded reasoning axes
+#   5. Reasoning Executor    → reason through each axis, goal-driven
+#   6. Validator / Critic    → check completeness, contradictions, relevance
+#   7. Response Synthesizer  → compose 3 clean story ideas from validated reasoning
 #
 # Each module streams its output as SSE: {"step": str, "label": str, "content": str}
 # Token overhead: Direct ~1×, Light ~1.5×, Deep ~2-3×
 # ─────────────────────────────────────────────────────────────────────────────
 
 import json as _json
+
+# ── Module 0: Language Analyzer ───────────────────────────────────────────────
+
+_LANGUAGE_SYSTEM = (
+    "You are an expert linguist and narrative analyst. "
+    "Analyse the provided text and determine EXACTLY what language it is written in. "
+    "If it is Indonesian, specify if it is formal (baku) or informal (santai/gaul). "
+    "Reply with a single concise sentence describing the language and tone to be used for continuations."
+)
+
+_LANGUAGE_TEMPLATE = (
+    "Text to analyse:\n{text}\n\n" "What language is this? Be specific."
+)
+
+
+def _run_language_analyzer(language_ref: str) -> str:
+    prompt = _LANGUAGE_TEMPLATE.format(text=language_ref.strip()[:1000])
+    resp = client.chat.completions.create(
+        model=SUGGEST_MODEL,
+        messages=[
+            {"role": "system", "content": _LANGUAGE_SYSTEM},
+            {"role": "user", "content": prompt},
+        ],
+        temperature=0.1,
+        max_tokens=50,
+    )
+    return resp.choices[0].message.content.strip()
+
 
 # ── Module 1: Intent Analyzer ─────────────────────────────────────────────────
 
@@ -388,6 +417,7 @@ _INTENT_TEMPLATE = (
     "- Key narrative dimensions involved (e.g. character motivation, moral dilemma, world-building)\n"
     "- Expected output depth: low / medium / high\n\n"
     "Context:\n{context}\n\n"
+    "CRITICAL: Write your analysis in the following language: {language}\n"
     "Write only the analysis, no extra commentary."
 )
 
@@ -397,13 +427,14 @@ def _run_intent_analyzer(
     characters: List[str],
     project_title: str,
     instruction: Optional[str],
+    detected_language: str,
 ) -> str:
     c_block = f"Story context:\n{context.strip()}" if context else ""
     ch_block = "Active characters: " + ", ".join(characters[:3]) if characters else ""
     proj_block = f"Project: {project_title}" if project_title else ""
     instr_block = f"Author's guidance: {instruction}" if instruction else ""
     combined = "\n\n".join(b for b in [proj_block, c_block, ch_block, instr_block] if b)
-    prompt = _INTENT_TEMPLATE.format(context=combined)
+    prompt = _INTENT_TEMPLATE.format(context=combined, language=detected_language)
     resp = client.chat.completions.create(
         model=SUGGEST_MODEL,
         messages=[
@@ -516,16 +547,19 @@ _PLANNER_TEMPLATE = (
     "- AXES: 2-4 reasoning axes to explore (e.g. 'Character X's decision point', "
     "'Moral consequence of action Y'). Each axis is ONE line.\n\n"
     "Keep the plan minimal and purposeful. Do not write any story content.\n"
-    "Respond in the same language as the story context."
+    "CRITICAL: Write your plan in the following language: {language}"
 )
 
 
 def _run_reasoning_planner(
     intent_text: str,
     context: str,
+    detected_language: str,
 ) -> str:
     ctx_excerpt = context.strip()[:600] if context else "(no context)"
-    prompt = _PLANNER_TEMPLATE.format(intent=intent_text, context=ctx_excerpt)
+    prompt = _PLANNER_TEMPLATE.format(
+        intent=intent_text, context=ctx_excerpt, language=detected_language
+    )
     resp = client.chat.completions.create(
         model=SUGGEST_MODEL,
         messages=[
@@ -552,17 +586,20 @@ _EXECUTOR_TEMPLATE = (
     "For each axis, provide 2-3 sentences of focused causal reasoning.\n\n"
     "Reasoning plan:\n{plan}\n\n"
     "Story context:\n{context}\n\n"
-    "Reason through each axis. Keep reasoning bounded and causal — avoid elaboration. "
-    "Respond in the same language as the story context."
+    "Reason through each axis. Keep reasoning bounded and causal — avoid elaboration.\n"
+    "CRITICAL: Write your reasoning in the following language: {language}"
 )
 
 
 def _run_reasoning_executor(
     plan_text: str,
     context: str,
+    detected_language: str,
 ) -> str:
     ctx_excerpt = context.strip()[:500] if context else "(no context)"
-    prompt = _EXECUTOR_TEMPLATE.format(plan=plan_text, context=ctx_excerpt)
+    prompt = _EXECUTOR_TEMPLATE.format(
+        plan=plan_text, context=ctx_excerpt, language=detected_language
+    )
     resp = client.chat.completions.create(
         model=SUGGEST_MODEL,
         messages=[
@@ -593,8 +630,8 @@ _VALIDATOR_TEMPLATE = (
     "2. Are there contradictions or gaps?\n"
     "3. Is the depth appropriate (not too shallow, not overthinking)?\n\n"
     "Output: A brief validation report (3-5 lines) with any corrections needed. "
-    "If reasoning is sound, confirm it. "
-    "Respond in the same language as the execution above."
+    "If reasoning is sound, confirm it.\n"
+    "CRITICAL: Write your validation in the following language: {language}"
 )
 
 
@@ -602,11 +639,13 @@ def _run_validator(
     intent_text: str,
     plan_text: str,
     execution_text: str,
+    detected_language: str,
 ) -> str:
     prompt = _VALIDATOR_TEMPLATE.format(
         intent=intent_text,
         plan=plan_text[:300],
         execution=execution_text[:400],
+        language=detected_language,
     )
     resp = client.chat.completions.create(
         model=SUGGEST_MODEL,
@@ -615,7 +654,7 @@ def _run_validator(
             {"role": "user", "content": prompt},
         ],
         temperature=0.3,
-        max_tokens=200,
+        max_tokens=250,
     )
     return resp.choices[0].message.content.strip()
 
@@ -633,12 +672,11 @@ _SYNTHESIZER_TEMPLATE = (
     "Reasoning summary:\n{execution}\n\n"
     "Validator notes:\n{validation}\n\n"
     "Original intent:\n{intent}\n\n"
-    "Original story context (for language reference):\n{context}\n\n"
     "Rules:\n"
     "- Each idea: max 2 sentences, concrete and actionable\n"
     "- Ideas must be distinct from each other\n"
     "- No reasoning or explanation — only the ideas\n"
-    "- CRITICAL: Detect the language of 'Original story context' and write ALL ideas in that exact language\n"
+    "- CRITICAL: Write ALL ideas in exactly this language/tone: {language}\n"
     "- End with exactly:\nIDEAS:\n1. ...\n2. ...\n3. ..."
 )
 
@@ -647,13 +685,13 @@ def _run_synthesizer(
     intent_text: str,
     execution_text: str,
     validation_text: str,
-    context: str = "",
+    detected_language: str,
 ) -> List[str]:
     prompt = _SYNTHESIZER_TEMPLATE.format(
         intent=intent_text[:200],
         execution=execution_text[:400],
         validation=validation_text[:200],
-        context=context.strip()[:300] if context else "(not provided)",
+        language=detected_language,
     )
     resp = client.chat.completions.create(
         model=SUGGEST_MODEL,
@@ -687,15 +725,16 @@ _LIGHT_SYSTEM = (
 _LIGHT_TEMPLATE = (
     "Story task: generate 3 continuation ideas.\n\n"
     "Intent: {intent}\n\n"
-    "Story Content (for context and language reference):\n{context}\n\n"
+    "Story Content:\n{context}\n\n"
     "Reason briefly (3-5 sentences), then:\n\nIDEAS:\n1. ...\n2. ...\n3. ...\n\n"
-    "CRITICAL: Detect the language of 'Story Content' and write ALL ideas in that exact language."
+    "CRITICAL: Write your reasoning and ALL ideas in exactly this language/tone: {language}"
 )
 
 
 def _run_light_reasoning(
     intent_text: str,
     context: str,
+    detected_language: str,
 ) -> tuple:
     """Returns (reasoning_text, ideas_list)."""
     import re as _re
@@ -703,6 +742,7 @@ def _run_light_reasoning(
     prompt = _LIGHT_TEMPLATE.format(
         intent=intent_text[:300],
         context=context.strip()[:500],
+        language=detected_language,
     )
     resp = client.chat.completions.create(
         model=SUGGEST_MODEL,
@@ -769,6 +809,12 @@ def suggest_next_thinking(
 
     if not client:
         yield _step(
+            "language_analyzer",
+            "Language Analyzer",
+            "[Mock] Language detected: Formal Indonesian.",
+        )
+        detected_language = "Formal Indonesian"
+        yield _step(
             "intent_analyzer", "Intent Analyzer", "[Mock] Analysing narrative intent..."
         )
         yield _step(
@@ -794,11 +840,21 @@ def suggest_next_thinking(
         yield _step("output", "output", "\n".join(FALLBACK_SUGGESTIONS))
         return
 
+    # ── MODULE 0: Language Analyzer ───────────────────────────────────────────
+    yield _step("language_analyzer", "Language Analyzer", "")
+    try:
+        detected_language = _run_language_analyzer(language_ref)
+    except Exception as e:
+        yield _step("language_analyzer", "Language Analyzer", f"⚠ Error: {e}")
+        detected_language = "Indonesian (Formal/Baku)"
+
+    yield _step("language_analyzer", "Language Analyzer", detected_language)
+
     # ── MODULE 1: Intent Analyzer ─────────────────────────────────────────────
     yield _step("intent_analyzer", "Intent Analyzer", "")
     try:
         intent_text = _run_intent_analyzer(
-            context, characters, project_title, instruction
+            context, characters, project_title, instruction, detected_language
         )
     except Exception as e:
         yield _step("intent_analyzer", "Intent Analyzer", f"⚠ Error: {e}")
@@ -911,7 +967,7 @@ def suggest_next_thinking(
     # ── MODULE 3: Reasoning Planner ───────────────────────────────────────────
     yield _step("reasoning_planner", "Reasoning Planner", "")
     try:
-        plan_text = _run_reasoning_planner(intent_text, context)
+        plan_text = _run_reasoning_planner(intent_text, context, detected_language)
     except Exception as e:
         yield _step("reasoning_planner", "Reasoning Planner", f"⚠ Error: {e}")
         plan_text = "GOAL: Develop story tension.\nAXES:\n- Character motivation\n- Moral consequence"
@@ -921,7 +977,7 @@ def suggest_next_thinking(
     # ── MODULE 4: Reasoning Executor ──────────────────────────────────────────
     yield _step("reasoning_executor", "Reasoning Executor", "")
     try:
-        execution_text = _run_reasoning_executor(plan_text, context)
+        execution_text = _run_reasoning_executor(plan_text, context, detected_language)
     except Exception as e:
         yield _step("reasoning_executor", "Reasoning Executor", f"⚠ Error: {e}")
         execution_text = "Reasoning could not be completed."
@@ -931,7 +987,9 @@ def suggest_next_thinking(
     # ── MODULE 5: Validator / Critic ──────────────────────────────────────────
     yield _step("validator", "Validator / Critic", "")
     try:
-        validation_text = _run_validator(intent_text, plan_text, execution_text)
+        validation_text = _run_validator(
+            intent_text, plan_text, execution_text, detected_language
+        )
     except Exception as e:
         validation_text = "✓ Reasoning appears complete."
 
@@ -941,7 +999,7 @@ def suggest_next_thinking(
     yield _step("synthesizer", "Response Synthesizer", "")
     try:
         final_ideas = _run_synthesizer(
-            intent_text, execution_text, validation_text, context=language_ref
+            intent_text, execution_text, validation_text, detected_language
         )
     except Exception as e:
         yield _step("synthesizer", "Response Synthesizer", f"⚠ Synthesis error: {e}")

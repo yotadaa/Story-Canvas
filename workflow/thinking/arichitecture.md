@@ -99,8 +99,6 @@ Intent Analyzer
 Complexity Estimator  
 ↓  
 Routing Controller  
-├── Direct Mode  
-├── Light Reasoning Mode  
 └── Deep Reasoning Mode  
 ↓  
 Response Synthesizer  

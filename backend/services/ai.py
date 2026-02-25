@@ -675,8 +675,9 @@ _SYNTHESIZER_TEMPLATE = (
     "Reasoning summary:\n{execution}\n\n"
     "Validator notes:\n{validation}\n\n"
     "Original intent:\n{intent}\n\n"
+    "{instruction_block}"
     "Rules:\n"
-    "- Each idea: max 2 sentences, concrete and actionable\n"
+    "- Each idea: max 2 sentences (UNLESS the author requested a specific format like dialogue, then write as much as needed to fulfill the format).\n"
     "- Ideas must be distinct from each other\n"
     "- No reasoning or explanation — only the ideas\n"
     "- CRITICAL: Write ALL ideas in exactly this language/tone: {language}\n"
@@ -689,12 +690,19 @@ def _run_synthesizer(
     execution_text: str,
     validation_text: str,
     detected_language: str,
+    instruction: Optional[str] = None,
 ) -> List[str]:
+    instr_block = (
+        f"AUTHOR'S SPECIFIC REQUEST:\n{instruction}\n(You MUST fulfill this request exactly, prioritizing it over all other rules.)\n\n"
+        if instruction
+        else ""
+    )
     prompt = _SYNTHESIZER_TEMPLATE.format(
         intent=intent_text,
         execution=execution_text,
         validation=validation_text,
         language=detected_language,
+        instruction_block=instr_block,
     )
     print(f"\n\n{'='*50}\n[DEBUG] SYNTHESIZER PROMPT:\n{prompt}\n{'='*50}\n\n")
     resp = client.chat.completions.create(
@@ -730,6 +738,7 @@ _LIGHT_TEMPLATE = (
     "Story task: generate 3 continuation ideas.\n\n"
     "Intent: {intent}\n\n"
     "Story Content:\n{context}\n\n"
+    "{instruction_block}"
     "Reason briefly (3-5 sentences), then start a new section with:\nIDEAS:\n\n"
     "CRITICAL: Write your reasoning and ALL ideas in exactly this language/tone: {language}"
 )
@@ -739,14 +748,21 @@ def _run_light_reasoning(
     intent_text: str,
     context: str,
     detected_language: str,
+    instruction: Optional[str] = None,
 ) -> tuple:
     """Returns (reasoning_text, ideas_list)."""
     import re as _re
 
+    instr_block = (
+        f"AUTHOR'S SPECIFIC REQUEST:\n{instruction}\n(You MUST fulfill this request exactly, prioritizing it over all other rules.)\n\n"
+        if instruction
+        else ""
+    )
     prompt = _LIGHT_TEMPLATE.format(
         intent=intent_text,
         context=context.strip(),
         language=detected_language,
+        instruction_block=instr_block,
     )
     print(f"\n\n{'='*50}\n[DEBUG] LIGHT REASONING PROMPT:\n{prompt}\n{'='*50}\n\n")
     resp = client.chat.completions.create(
@@ -909,7 +925,7 @@ def suggest_next_thinking(
                 f"Context:\n{context}\n\nLanguage Reference:\n{language_ref}"
             )
             reasoning_text, light_ideas = _run_light_reasoning(
-                intent_text, combined_context
+                intent_text, combined_context, detected_language, instruction
             )
         except Exception as e:
             yield _step("reasoning_executor", "Reasoning Executor", f"⚠ Error: {e}")
@@ -981,7 +997,7 @@ def suggest_next_thinking(
     yield _step("synthesizer", "Response Synthesizer", "")
     try:
         final_ideas = _run_synthesizer(
-            intent_text, execution_text, validation_text, detected_language
+            intent_text, execution_text, validation_text, detected_language, instruction
         )
     except Exception as e:
         yield _step("synthesizer", "Response Synthesizer", f"⚠ Synthesis error: {e}")

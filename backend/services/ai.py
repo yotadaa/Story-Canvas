@@ -5,7 +5,7 @@ from typing import List, Dict, Any, Optional
 from openai import OpenAI
 
 API_KEY = os.getenv("OPENAI_API_KEY") or os.getenv("OPENAI_API")
-SUGGEST_MODEL = os.getenv("OPENAI_SUGGEST_MODEL", "gpt-3.5-turbo")
+SUGGEST_MODEL = os.getenv("OPENAI_SUGGEST_MODEL", "gpt-4o-mini")
 EMBED_MODEL = os.getenv("OPENAI_EMBED_MODEL", "text-embedding-3-small")
 client = OpenAI(api_key=API_KEY) if API_KEY else None
 

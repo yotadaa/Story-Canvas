@@ -390,6 +390,7 @@ _LANGUAGE_TEMPLATE = (
 
 def _run_language_analyzer(language_ref: str) -> str:
     prompt = _LANGUAGE_TEMPLATE.format(text=language_ref.strip()[:1000])
+    print(f"\n\n{'='*50}\n[DEBUG] LANGUAGE ANALYZER PROMPT:\n{prompt}\n{'='*50}\n\n")
     resp = client.chat.completions.create(
         model=SUGGEST_MODEL,
         messages=[
@@ -799,13 +800,13 @@ def suggest_next_thinking(
         ref_parts.append(f"Current Context:\n{context.strip()}")
     if recent_paragraphs:
         recent_text = "\n".join(
-            p.get("content", "") for p in recent_paragraphs if p.get("content")
+            p.get("excerpt", "") for p in recent_paragraphs if p.get("excerpt")
         )
         if recent_text:
             ref_parts.append(f"Recent History:\n{recent_text}")
     if rag_paragraphs:
         rag_text = "\n".join(
-            p.get("content", "") or p.get("excerpt", "") for p in rag_paragraphs
+            p.get("excerpt", "") for p in rag_paragraphs if p.get("excerpt")
         )
         if rag_text:
             ref_parts.append(f"Story Excerpts:\n{rag_text}")
@@ -851,8 +852,12 @@ def suggest_next_thinking(
 
     # ── MODULE 0: Language Analyzer ───────────────────────────────────────────
     yield _step("language_analyzer", "Language Analyzer", "")
+    print(
+        f"\n\n{'='*50}\n[DEBUG] ORIGINAL LANGUAGE_REF (before truncation):\n{language_ref}\n{'='*50}\n\n"
+    )
     try:
         detected_language = _run_language_analyzer(language_ref)
+        print(f"[DEBUG] DETECTED LANGUAGE RESULT: {detected_language}\n")
     except Exception as e:
         yield _step("language_analyzer", "Language Analyzer", f"⚠ Error: {e}")
         detected_language = "Indonesian (Formal/Baku)"

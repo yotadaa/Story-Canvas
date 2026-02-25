@@ -630,7 +630,7 @@ const WritingPanel = () => {
                         </div>
 
                         {blockCount > 0 && (
-                            <div className="flex justify-center mt-12 mb-12 opacity-0 hover:opacity-100 transition-opacity duration-300">
+                            <div className="flex justify-center mt-12 mb-12">
                                 <button
                                     onClick={() => handleAddParagraph(null, { scrollToBottom: true })}
                                     className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-sm font-medium text-theme-text-muted shadow-sm hover:text-theme-text transition-colors border border-theme-text-muted/10"

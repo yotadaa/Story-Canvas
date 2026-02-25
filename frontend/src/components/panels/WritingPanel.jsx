@@ -35,6 +35,7 @@ const WritingPanel = () => {
     const [minimapScroll, setMinimapScroll] = useState({ top: 0, height: 0, total: 1 });
     const [isMinimapDragging, setIsMinimapDragging] = useState(false);
     const [minimapBlocks, setMinimapBlocks] = useState([]);
+    const [lastDeletedInfo, setLastDeletedInfo] = useState(null);
     const scrollRef = useRef(null);
     const paragraphRefs = useRef(new Map());
     const paragraphWrapRefs = useRef(new Map());
@@ -137,23 +138,21 @@ const WritingPanel = () => {
 
     const handleRemoveParagraph = async (nodeId) => {
         const idx = orderedChapterNodes.findIndex((n) => n.id === nodeId);
-        const prevNode = idx > 0 ? orderedChapterNodes[idx - 1] : null;
-        const nextNode = idx >= 0 ? orderedChapterNodes[idx + 1] : null;
-        const targetNode = prevNode || nextNode || null;
+        const removedNode = orderedChapterNodes[idx] || null;
 
         await removeNode(nodeId);
-        setFocusedNodeId(targetNode?.id || null);
-        if (suggestionTargetId === nodeId) {
-            setSuggestionTargetId(targetNode?.id || null);
+        if (removedNode) {
+            setLastDeletedInfo({
+                chapter_id: removedNode.data?.chapter_id || currentChapterId,
+                position: removedNode.position,
+                width: removedNode.width || 360,
+                type: removedNode.type || 'narration',
+            });
         }
-        setTimeout(() => {
-            if (targetNode) {
-                const textarea = paragraphRefs.current.get(targetNode.id);
-                if (textarea) {
-                    textarea.focus();
-                }
-            }
-        }, 0);
+        setFocusedNodeId(null);
+        if (suggestionTargetId === nodeId) {
+            setSuggestionTargetId(null);
+        }
     };
 
     const runSuggestionFetch = async (targetNode) => {
@@ -690,8 +689,23 @@ const WritingPanel = () => {
                                                 type="button"
                                                 className="px-3 py-1 text-[10px] font-semibold uppercase tracking-widest rounded-full border border-theme-text-muted/20 text-theme-text-muted hover:text-theme-accent hover:border-theme-accent/40 transition-colors"
                                                 onClick={() => {
-                                                    if (!resolvedSuggestionNode) return;
-                                                    updateNodeData(resolvedSuggestionNode.id, { content: suggestion });
+                                                    if (resolvedSuggestionNode) {
+                                                        updateNodeData(resolvedSuggestionNode.id, { content: suggestion });
+                                                        return;
+                                                    }
+                                                    if (lastDeletedInfo) {
+                                                        addNode(currentProjectId, {
+                                                            type: lastDeletedInfo.type || 'narration',
+                                                            position: lastDeletedInfo.position || { x: 0, y: 0 },
+                                                            width: lastDeletedInfo.width || 360,
+                                                            data: {
+                                                                label: 'New paragraph',
+                                                                content: suggestion,
+                                                                chapter_id: lastDeletedInfo.chapter_id || currentChapterId,
+                                                            }
+                                                        });
+                                                        setLastDeletedInfo(null);
+                                                    }
                                                 }}
                                             >
                                                 Replace
@@ -700,8 +714,23 @@ const WritingPanel = () => {
                                                 type="button"
                                                 className="px-3 py-1 text-[10px] font-semibold uppercase tracking-widest rounded-full border border-theme-text-muted/20 text-theme-text-muted hover:text-theme-accent hover:border-theme-accent/40 transition-colors"
                                                 onClick={() => {
-                                                    if (!resolvedSuggestionNode) return;
-                                                    updateNodeData(resolvedSuggestionNode.id, { content: `${resolvedSuggestionNode.data?.content || ''} ${suggestion}`.trim() });
+                                                    if (resolvedSuggestionNode) {
+                                                        updateNodeData(resolvedSuggestionNode.id, { content: `${resolvedSuggestionNode.data?.content || ''} ${suggestion}`.trim() });
+                                                        return;
+                                                    }
+                                                    if (lastDeletedInfo) {
+                                                        addNode(currentProjectId, {
+                                                            type: lastDeletedInfo.type || 'narration',
+                                                            position: lastDeletedInfo.position || { x: 0, y: 0 },
+                                                            width: lastDeletedInfo.width || 360,
+                                                            data: {
+                                                                label: 'New paragraph',
+                                                                content: suggestion,
+                                                                chapter_id: lastDeletedInfo.chapter_id || currentChapterId,
+                                                            }
+                                                        });
+                                                        setLastDeletedInfo(null);
+                                                    }
                                                 }}
                                             >
                                                 Append

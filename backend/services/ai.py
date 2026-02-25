@@ -680,7 +680,7 @@ _SYNTHESIZER_TEMPLATE = (
     "- Ideas must be distinct from each other\n"
     "- No reasoning or explanation — only the ideas\n"
     "- CRITICAL: Write ALL ideas in exactly this language/tone: {language}\n"
-    "- End with exactly:\nIDEAS:\n1. ...\n2. ...\n3. ..."
+    "- Start the section with exactly:\nIDEAS:"
 )
 
 
@@ -730,7 +730,7 @@ _LIGHT_TEMPLATE = (
     "Story task: generate 3 continuation ideas.\n\n"
     "Intent: {intent}\n\n"
     "Story Content:\n{context}\n\n"
-    "Reason briefly (3-5 sentences), then:\n\nIDEAS:\n1. ...\n2. ...\n3. ...\n\n"
+    "Reason briefly (3-5 sentences), then start a new section with:\nIDEAS:\n\n"
     "CRITICAL: Write your reasoning and ALL ideas in exactly this language/tone: {language}"
 )
 

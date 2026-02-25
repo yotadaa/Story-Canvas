@@ -15,12 +15,12 @@ FALLBACK_SUGGESTIONS = [
     "He realized he had left the letter on the counter.",
     "A stranger approached them with a stern look.",
 ]
-MAX_PARAGRAPH_LOOKBACK = 200
-MAX_PARAGRAPH_EXCERPT = 220
-RECENT_PARAGRAPH_LIMIT = 3
-RELATED_ENTITY_LIMIT = 4
-STORY_RAG_LIMIT = 5
-STORY_RAG_CANDIDATES = 200
+MAX_PARAGRAPH_LOOKBACK = 300
+MAX_PARAGRAPH_EXCERPT = 600
+RECENT_PARAGRAPH_LIMIT = 5
+RELATED_ENTITY_LIMIT = 8
+STORY_RAG_LIMIT = 8
+STORY_RAG_CANDIDATES = 400
 
 
 def _tokenize(text: str) -> List[str]:
@@ -104,8 +104,20 @@ def _build_suggestion_prompt(
     story_paragraphs: List[Dict[str, Any]],
     characters: List[str],
     locations: List[str],
+    instruction: Optional[str] = None,
+    project_title: str = "",
+    project_description: str = "",
 ) -> str:
     sections: List[str] = []
+
+    if project_title or project_description:
+        proj_info = []
+        if project_title:
+            proj_info.append(f"Title: {project_title}")
+        if project_description:
+            proj_info.append(f"Description/Premise: {project_description}")
+        sections.append("Project Information:\n" + "\n".join(proj_info))
+
     if context:
         sections.append(f"Story context:\n{context.strip()}")
 
@@ -114,7 +126,9 @@ def _build_suggestion_prompt(
         for idx, paragraph in enumerate(recent_paragraphs, start=1):
             excerpt = paragraph.get("excerpt", "")
             formatted.append(f"{idx}. {excerpt}")
-        sections.append("Recent paragraphs (for reference only):\n" + "\n".join(formatted))
+        sections.append(
+            "Recent paragraphs (for reference only):\n" + "\n".join(formatted)
+        )
 
     if rag_paragraphs:
         formatted = []
@@ -141,6 +155,9 @@ def _build_suggestion_prompt(
     if locations:
         sections.append("Locations:\n" + "\n".join(f"- {entry}" for entry in locations))
 
+    if instruction:
+        sections.append(f"Author's Guidance / Custom Request:\n{instruction}")
+
     sections.append(
         "Instructions: Provide 3 fresh story continuation ideas for ONLY the current paragraph. "
         "Make each idea no longer than two sentences, keep them distinct, and format them as a numbered list (1., 2., 3.). "
@@ -149,6 +166,77 @@ def _build_suggestion_prompt(
     )
 
     return "\n\n".join(sections)
+
+
+def _build_chapter_starter_prompt(
+    chapter_title: str,
+    recent_paragraphs: List[Dict[str, Any]],
+    rag_paragraphs: List[Dict[str, Any]],
+    story_paragraphs: List[Dict[str, Any]],
+    characters: List[str],
+    locations: List[str],
+    instruction: Optional[str] = None,
+    project_title: str = "",
+    project_description: str = "",
+) -> str:
+    sections: List[str] = []
+
+    if project_title or project_description:
+        proj_info = []
+        if project_title:
+            proj_info.append(f"Title: {project_title}")
+        if project_description:
+            proj_info.append(f"Description/Premise: {project_description}")
+        sections.append("Project Information:\n" + "\n".join(proj_info))
+
+    if chapter_title and chapter_title != "Untitled Chapter":
+        sections.append(f"Starting New Chapter: {chapter_title}")
+    else:
+        sections.append("Starting a new chapter.")
+
+    if recent_paragraphs:
+        formatted = []
+        for idx, paragraph in enumerate(recent_paragraphs, start=1):
+            excerpt = paragraph.get("excerpt", "")
+            formatted.append(f"{idx}. {excerpt}")
+        sections.append(
+            "End of previous chapter (for seamless continuation):\n"
+            + "\n".join(formatted)
+        )
+
+    if rag_paragraphs:
+        formatted = []
+        for idx, paragraph in enumerate(rag_paragraphs, start=1):
+            source = paragraph.get("source") or "Reference"
+            score = paragraph.get("score", 0)
+            excerpt = paragraph.get("excerpt", "")
+            formatted.append(f"{idx}. [{source} | score {score:.0f}] {excerpt}")
+        sections.append("Relevant lore & background:\n" + "\n".join(formatted))
+
+    if story_paragraphs:
+        formatted = []
+        for idx, paragraph in enumerate(story_paragraphs, start=1):
+            excerpt = paragraph.get("excerpt", "")
+            formatted.append(f"- {excerpt}")
+        sections.append("Important story context:\n" + "\n".join(formatted))
+
+    if characters:
+        sections.append(
+            "Characters:\n" + "\n".join(f"- {entry}" for entry in characters)
+        )
+
+    if locations:
+        sections.append("Locations:\n" + "\n".join(f"- {entry}" for entry in locations))
+
+    if instruction:
+        sections.append(f"Author's Guidance / Custom Request:\n{instruction}")
+
+    sections.append(
+        "Instructions: Provide 3 fresh, compelling ideas for the FIRST paragraph of this new chapter. "
+        "Each idea should immediately hook the reader, setting the scene or diving into action. "
+        "Make each idea no longer than two sentences, keep them distinct, and format them as a numbered list (1., 2., 3.). "
+        "IMPORTANT: Write the ideas in the exact same language used in the provided context (e.g. if Indonesian, write in Indonesian)."
+    )
 
 
 def enhance_text(text: str, context: str = "") -> str:
@@ -180,6 +268,9 @@ def suggest_next(
     story_paragraphs: Optional[List[Dict[str, Any]]] = None,
     characters: Optional[List[str]] = None,
     locations: Optional[List[str]] = None,
+    instruction: Optional[str] = None,
+    project_title: str = "",
+    project_description: str = "",
 ) -> List[str]:
     if not client:
         return FALLBACK_SUGGESTIONS
@@ -197,6 +288,9 @@ def suggest_next(
         story_paragraphs,
         characters,
         locations,
+        instruction,
+        project_title,
+        project_description,
     )
 
     try:
@@ -205,6 +299,53 @@ def suggest_next(
             messages=[{"role": "user", "content": prompt}],
             temperature=0.75,
             max_tokens=220,
+        )
+        content = response.choices[0].message.content.strip()
+        parsed = _parse_numbered_response(content)
+        return parsed or [content]
+    except Exception as e:
+        print(f"LLM Error: {e}")
+        return FALLBACK_SUGGESTIONS
+
+
+def suggest_chapter_start(
+    chapter_title: str,
+    recent_paragraphs: Optional[List[Dict[str, Any]]] = None,
+    rag_paragraphs: Optional[List[Dict[str, Any]]] = None,
+    story_paragraphs: Optional[List[Dict[str, Any]]] = None,
+    characters: Optional[List[str]] = None,
+    locations: Optional[List[str]] = None,
+    instruction: Optional[str] = None,
+    project_title: str = "",
+    project_description: str = "",
+) -> List[str]:
+    if not client:
+        return FALLBACK_SUGGESTIONS
+
+    recent_paragraphs = recent_paragraphs or []
+    rag_paragraphs = rag_paragraphs or []
+    story_paragraphs = story_paragraphs or []
+    characters = characters or []
+    locations = locations or []
+
+    prompt = _build_chapter_starter_prompt(
+        chapter_title,
+        recent_paragraphs,
+        rag_paragraphs,
+        story_paragraphs,
+        characters,
+        locations,
+        instruction,
+        project_title,
+        project_description,
+    )
+
+    try:
+        response = client.chat.completions.create(
+            model=SUGGEST_MODEL,
+            messages=[{"role": "user", "content": prompt}],
+            temperature=0.8,
+            max_tokens=250,
         )
         content = response.choices[0].message.content.strip()
         parsed = _parse_numbered_response(content)
@@ -225,20 +366,47 @@ def fetch_related_paragraphs(
 
     from ..databases import models
 
-    rows = (
-        db.query(models.FileParagraph, models.ProjectFile)
-        .join(models.ProjectFile, models.FileParagraph.file)
-        .filter(
-            models.ProjectFile.project_id == project_id,
-            models.FileParagraph.paragraph_text.isnot(None),
-        )
-        .order_by(models.FileParagraph.created_at.desc())
-        .limit(MAX_PARAGRAPH_LOOKBACK)
-    ).all()
+    base_emb = _get_embedding(base_text)
+
+    scored_items = []
+    if base_emb is not None:
+        rows = (
+            db.query(
+                models.FileParagraph,
+                models.ProjectFile,
+                models.FileParagraph.embedding_vector.cosine_distance(base_emb).label(
+                    "distance"
+                ),
+            )
+            .join(models.ProjectFile, models.FileParagraph.file)
+            .filter(
+                models.ProjectFile.project_id == project_id,
+                models.FileParagraph.paragraph_text.isnot(None),
+                models.FileParagraph.embedding_vector.isnot(None),
+            )
+            .order_by("distance")
+            .limit(limit * 4)
+        ).all()
+        for paragraph, project_file, distance in rows:
+            score = 1.0 - float(distance)
+            scored_items.append((paragraph, project_file, score))
+    else:
+        rows = (
+            db.query(models.FileParagraph, models.ProjectFile)
+            .join(models.ProjectFile, models.FileParagraph.file)
+            .filter(
+                models.ProjectFile.project_id == project_id,
+                models.FileParagraph.paragraph_text.isnot(None),
+            )
+            .order_by(models.FileParagraph.created_at.desc())
+            .limit(MAX_PARAGRAPH_LOOKBACK)
+        ).all()
+        for paragraph, project_file in rows:
+            score = _similarity_score(base_set, paragraph.paragraph_text)
+            scored_items.append((paragraph, project_file, score))
 
     scored = []
-    for paragraph, project_file in rows:
-        score = _similarity_score(base_set, paragraph.paragraph_text)
+    for paragraph, project_file, score in scored_items:
         if score <= 0:
             continue
         scored.append(
@@ -267,6 +435,16 @@ def fetch_related_story_paragraphs(
     if not base_text:
         return []
 
+    base_emb = (
+        list(node.embedding_vector)
+        if node.embedding_vector is not None
+        else _get_embedding(base_text)
+    )
+    if base_emb and node.embedding_vector is None:
+        node.embedding_vector = base_emb
+        db.add(node)
+        db.commit()
+
     chapters = (
         db.query(models.Chapter)
         .filter(models.Chapter.project_id == node.project_id)
@@ -275,22 +453,46 @@ def fetch_related_story_paragraphs(
     chapter_order = {c.id: c.order_index for c in chapters}
     current_order = chapter_order.get(node.chapter_id, 0)
 
-    eligible_chapter_ids = [
-        c.id for c in chapters if c.order_index <= current_order
-    ]
+    eligible_chapter_ids = [c.id for c in chapters if c.order_index <= current_order]
 
-    query = db.query(models.StoryNode).filter(
-        models.StoryNode.project_id == node.project_id,
-        models.StoryNode.id != node_id,
-    )
-    if eligible_chapter_ids:
-        query = query.filter(models.StoryNode.chapter_id.in_(eligible_chapter_ids))
+    base_set = set(_tokenize(base_text))
+    scored_items = []
 
-    candidates = (
-        query.order_by(models.StoryNode.created_at.desc())
-        .limit(STORY_RAG_CANDIDATES)
-        .all()
-    )
+    if base_emb is not None:
+        query = db.query(
+            models.StoryNode,
+            models.StoryNode.embedding_vector.cosine_distance(base_emb).label(
+                "distance"
+            ),
+        ).filter(
+            models.StoryNode.project_id == node.project_id,
+            models.StoryNode.id != node_id,
+            models.StoryNode.embedding_vector.isnot(None),
+        )
+        if eligible_chapter_ids:
+            query = query.filter(models.StoryNode.chapter_id.in_(eligible_chapter_ids))
+
+        candidates = query.order_by("distance").limit(limit * 4).all()
+        for item, distance in candidates:
+            score = 1.0 - float(distance)
+            scored_items.append((item, score))
+    else:
+        query = db.query(models.StoryNode).filter(
+            models.StoryNode.project_id == node.project_id,
+            models.StoryNode.id != node_id,
+        )
+        if eligible_chapter_ids:
+            query = query.filter(models.StoryNode.chapter_id.in_(eligible_chapter_ids))
+
+        candidates = (
+            query.order_by(models.StoryNode.created_at.desc())
+            .limit(STORY_RAG_CANDIDATES)
+            .all()
+        )
+        for item in candidates:
+            text = item.content or item.title or ""
+            score = float(_similarity_score(base_set, text))
+            scored_items.append((item, score))
 
     chapter_nodes_map = {}
     if eligible_chapter_ids:
@@ -298,43 +500,17 @@ def fetch_related_story_paragraphs(
             chap_nodes = (
                 db.query(models.StoryNode)
                 .filter(models.StoryNode.chapter_id == chap_id)
-                .order_by(models.StoryNode.pos_y.asc(), models.StoryNode.created_at.asc())
+                .order_by(
+                    models.StoryNode.pos_y.asc(), models.StoryNode.created_at.asc()
+                )
                 .all()
             )
             chapter_nodes_map[chap_id] = chap_nodes
 
-    base_emb = list(node.embedding_vector) if node.embedding_vector is not None else _get_embedding(base_text)
-    if base_emb and node.embedding_vector is None:
-        node.embedding_vector = base_emb
-        db.add(node)
-    base_set = set(_tokenize(base_text))
-    missing_items = []
-    missing_texts = []
-    for item in candidates:
-        text = item.content or item.title or ""
-        if not text:
-            continue
-        if item.embedding_vector is None and base_emb is not None:
-            missing_items.append(item)
-            missing_texts.append(text)
-
-    if missing_items:
-        batch_embeddings = _get_embeddings(missing_texts)
-        for item, emb in zip(missing_items, batch_embeddings):
-            if emb:
-                item.embedding_vector = emb
-                db.add(item)
-
     scored = []
-    for item in candidates:
+    for item, score in scored_items:
         text = item.content or item.title or ""
-        if not text:
-            continue
-        if base_emb is not None and item.embedding_vector is not None:
-            score = _cosine_similarity(base_emb, list(item.embedding_vector))
-        else:
-            score = float(_similarity_score(base_set, text))
-        if score <= 0:
+        if not text or score <= 0:
             continue
         chap_id = item.chapter_id
         chap_nodes = chapter_nodes_map.get(chap_id, [])
@@ -351,28 +527,28 @@ def fetch_related_story_paragraphs(
             }
         )
 
-    if missing_items or (node.embedding_vector is None and base_emb is not None):
-        db.commit()
-
     scored.sort(key=lambda item: item["score"], reverse=True)
     return scored[:limit]
 
 
-def fetch_recent_paragraphs(node_id: int, db, limit: int = RECENT_PARAGRAPH_LIMIT) -> List[Dict[str, Any]]:
+def fetch_recent_paragraphs(
+    node_id: int, db, limit: int = RECENT_PARAGRAPH_LIMIT
+) -> List[Dict[str, Any]]:
     from ..databases import models
 
     node = db.query(models.StoryNode).filter(models.StoryNode.id == node_id).first()
     if not node:
         return []
 
-    query = db.query(models.StoryNode).filter(models.StoryNode.project_id == node.project_id)
+    query = db.query(models.StoryNode).filter(
+        models.StoryNode.project_id == node.project_id
+    )
     if node.chapter_id:
         query = query.filter(models.StoryNode.chapter_id == node.chapter_id)
 
-    nodes = (
-        query.order_by(models.StoryNode.pos_y.asc(), models.StoryNode.created_at.asc())
-        .all()
-    )
+    nodes = query.order_by(
+        models.StoryNode.pos_y.asc(), models.StoryNode.created_at.asc()
+    ).all()
     if not nodes:
         return []
 
@@ -380,8 +556,10 @@ def fetch_recent_paragraphs(node_id: int, db, limit: int = RECENT_PARAGRAPH_LIMI
     if idx is None:
         return []
 
-    recent_nodes = nodes[max(0, idx - limit):idx]
-    chapter = db.query(models.Chapter).filter(models.Chapter.id == node.chapter_id).first()
+    recent_nodes = nodes[max(0, idx - limit) : idx]
+    chapter = (
+        db.query(models.Chapter).filter(models.Chapter.id == node.chapter_id).first()
+    )
     chapter_title = chapter.title if chapter else "Untitled Chapter"
     chapter_order = chapter.order_index if chapter else 0
     return [
@@ -403,10 +581,16 @@ def gather_characters_summary(
     base_text: str = "",
     node_id: Optional[int] = None,
     limit: int = RELATED_ENTITY_LIMIT,
+    project_title: str = "",
+    project_description: str = "",
 ) -> List[str]:
     from ..databases import models
 
-    characters = db.query(models.Character).filter(models.Character.project_id == project_id).all()
+    characters = (
+        db.query(models.Character)
+        .filter(models.Character.project_id == project_id)
+        .all()
+    )
     node_character_ids = set()
     if node_id is not None:
         node = db.query(models.StoryNode).filter(models.StoryNode.id == node_id).first()
@@ -417,15 +601,32 @@ def gather_characters_summary(
                 if meta_char:
                     node_character_ids.add(int(meta_char))
 
-    base_set = set(_tokenize(base_text))
+    expanded_base_text = (
+        base_text + " " + (project_title or "") + " " + (project_description or "")
+    )
+    base_set = set(_tokenize(expanded_base_text))
     scored = []
     for char in characters:
-        name_tokens = set(_tokenize(char.name))
-        score = _similarity_score(base_set, char.name)
+        metadata = (
+            char.personality_json if isinstance(char.personality_json, dict) else {}
+        )
+        aliases = (
+            " ".join(metadata.get("aliases", []))
+            if isinstance(metadata.get("aliases"), list)
+            else ""
+        )
+        char_full_text = f"{char.name} {char.description or ''} {metadata.get('personality', '')} {metadata.get('goals', '')} {aliases} {metadata.get('role', '')}"
+
+        char_tokens = set(_tokenize(char_full_text))
+        score = _similarity_score(base_set, char_full_text)
+
         if char.id in node_character_ids:
+            score += 5
+        if set(_tokenize(char.name)) & base_set:
             score += 3
-        if name_tokens & base_set:
+        if char_tokens & base_set:
             score += 1
+
         if score <= 0:
             continue
         scored.append((score, char))
@@ -462,7 +663,9 @@ def gather_locations_summary(
 ) -> List[str]:
     from ..databases import models
 
-    locations = db.query(models.Location).filter(models.Location.project_id == project_id).all()
+    locations = (
+        db.query(models.Location).filter(models.Location.project_id == project_id).all()
+    )
     base_set = set(_tokenize(base_text))
     scored = []
     for place in locations:
@@ -491,3 +694,114 @@ def build_story_context(node_id: int, db) -> str:
         return ""
 
     return node.content or node.title or ""
+
+
+def generate_onboarding_question(previous_qa: List[Any]) -> Dict[str, Any]:
+    history_text = ""
+    if previous_qa:
+        history_text = "Previous Answers:\n" + "\n".join(
+            [f"- {qa.question}: {qa.answer}" for qa in previous_qa]
+        )
+
+    prompt = f"""
+You are an expert story crafter guiding a writer to build a new project from scratch.
+Your goal is to ask an engaging, thought-provoking question to help them define their world, plot, or characters.
+If this is the beginning, you should ask about the genre and core premise.
+If they have answered previous questions, ask a logical follow-up question.
+
+{history_text}
+
+Provide exactly 1 new question and 3-5 short, distinct multiple-choice options they could pick as an answer (they can also type their own, but options help spark ideas).
+IMPORTANT: The question and options MUST be written in the language the author stated they will be writing in (from the first question). If not stated, assume English.
+Return YOUR ENTIRE RESPONSE as a valid JSON object matching this schema exactly:
+{{
+  "question": "The question string",
+  "options": ["Option 1", "Option 2", "Option 3"]
+}}
+Do NOT wrap the JSON in markdown code blocks.
+"""
+    try:
+        response = client.chat.completions.create(
+            model=SUGGEST_MODEL,
+            messages=[{"role": "user", "content": prompt.strip()}],
+            temperature=0.7,
+            max_tokens=250,
+            response_format={"type": "json_object"},
+        )
+        content = response.choices[0].message.content.strip()
+        import json
+
+        data = json.loads(content)
+        return {
+            "question": data.get("question", "What kind of story do you want to tell?"),
+            "options": data.get("options", ["Fantasy", "Sci-Fi", "Romance", "Mystery"]),
+        }
+    except Exception as e:
+        print(f"LLM Error generating question: {e}")
+        return {
+            "question": "What kind of story do you want to tell?",
+            "options": ["Fantasy", "Sci-Fi", "Romance", "Mystery"],
+        }
+
+
+def generate_onboarding_summary(previous_qa: List[Any]) -> Dict[str, Any]:
+    history_text = "Author's Brainstorming Q&A:\n" + "\n".join(
+        [f"- {qa.question}: {qa.answer}" for qa in previous_qa]
+    )
+
+    prompt = f"""
+You are an expert editor who has just finished a brainstorming session with an author for a new story project.
+Based on the following Q&A history, generate a cohesive summary of the project.
+
+{history_text}
+
+You must create:
+1. An intriguing title.
+2. A compelling synopsis/description (1-2 paragraphs).
+3. A list of exactly 3 to 5 core characters derived from the brainstorming or inferred as necessary for the genre/premise.
+4. A starting narrative (1-2 paragraphs) to serve as the opening scene of the story, hooking the reader based on the established premise.
+
+IMPORTANT: The title, description, and character details MUST be written entirely in the language the author stated they will be writing in (from the first question). If not stated, assume English.
+
+Return YOUR ENTIRE RESPONSE as a valid JSON object matching this schema exactly:
+{{
+  "title": "String",
+  "description": "String",
+  "characters": [
+    {{
+      "name": "String",
+      "role": "e.g. Protagonist, Antagonist, Mentor",
+      "description": "Short bio",
+      "personality": "Traits",
+      "goals": "Main character goals"
+    }}
+  ]
+}}
+Do NOT wrap the JSON in markdown code blocks.
+"""
+    try:
+        response = client.chat.completions.create(
+            model=SUGGEST_MODEL,
+            messages=[{"role": "user", "content": prompt.strip()}],
+            temperature=0.7,
+            max_tokens=2500,
+            response_format={"type": "json_object"},
+        )
+        content = response.choices[0].message.content.strip()
+        import json
+
+        data = json.loads(content)
+        return {
+            "title": data.get("title", "Untitled Story"),
+            "description": data.get("description", "A new story project."),
+            "characters": data.get("characters", []),
+            "starting_narrative": data.get("starting_narrative", ""),
+        }
+    except Exception as e:
+        print(f"LLM Error generating summary: {e}")
+        return {
+            "title": "Untitled Story",
+            "description": "We couldn't generate a summary. Start writing to discover your story!",
+            "characters": [],
+            "starting_narrative": "",
+        }

@@ -1,11 +1,14 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, Trash2, Edit2, Check, X, GripVertical, BookOpen } from 'lucide-react';
+import { Plus, Trash2, Edit2, Check, X, GripVertical, BookOpen, PenLine } from 'lucide-react';
+import { useNavigate, useParams } from 'react-router-dom';
 import useStore from '../../store/useStore';
 import CustomInput from '../ui/CustomInput';
 
 const ChaptersPanel = () => {
-    const { chapters, currentProjectId, addChapter, updateChapter, removeChapter } = useStore();
+    const { chapters, currentProjectId, addChapter, updateChapter, removeChapter, setActiveTab, setCurrentChapterId } = useStore();
+    const navigate = useNavigate();
+    const { projectId } = useParams();
     const [isAdding, setIsAdding] = useState(false);
     const [newTitle, setNewTitle] = useState('');
     const [editingId, setEditingId] = useState(null);
@@ -129,6 +132,19 @@ const ChaptersPanel = () => {
                                     </button>
                                 ) : (
                                     <>
+                                        <button
+                                            onClick={() => {
+                                                setCurrentChapterId(chapter.id);
+                                                setActiveTab('writing');
+                                                if (projectId) {
+                                                    navigate(`/project/${projectId}/writing`);
+                                                }
+                                            }}
+                                            className="p-1.5 text-gray-400 hover:text-theme-accent hover:bg-theme-accent/10 rounded-lg opacity-0 group-hover:opacity-100 transition-all"
+                                            title="Open in Writing"
+                                        >
+                                            <PenLine size={16} />
+                                        </button>
                                         <button
                                             onClick={() => handleStartEdit(chapter)}
                                             className="p-1.5 text-gray-400 hover:text-blue-500 hover:bg-blue-50 rounded-lg opacity-0 group-hover:opacity-100 transition-all"

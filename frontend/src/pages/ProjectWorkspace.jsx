@@ -13,12 +13,12 @@ import SettingsPanel from '../components/panels/SettingsPanel';
 import WritingPanel from '../components/panels/WritingPanel';
 import useStore from '../store/useStore';
 import { PROJECT_TAB_IDS } from '../utils/projectTabs';
-import { ChevronLeft, Download, Share2, UserIcon, LogOut, Sliders } from 'lucide-react';
+import { ChevronLeft, Download, Share2, UserIcon, LogOut, Sliders, Sparkles } from 'lucide-react';
 
 const ProjectWorkspace = () => {
     const { projectId, tab } = useParams();
     const navigate = useNavigate();
-    const { fetchProjectData, activeTab, setActiveTab, logout, project } = useStore();
+    const { fetchProjectData, activeTab, setActiveTab, logout, project, showSuggestionsPane, setShowSuggestionsPane } = useStore();
     const [showProfileMenu, setShowProfileMenu] = useState(false);
     const [isHeaderHidden, setIsHeaderHidden] = useState(false);
     const [showSidebar, setShowSidebar] = useState(true);
@@ -84,6 +84,16 @@ const ProjectWorkspace = () => {
                         </div>
 
                         <div className="flex gap-3 items-center">
+                            {activeTab === 'writing' && !showSuggestionsPane && (
+                                <button
+                                    onClick={() => setShowSuggestionsPane(true)}
+                                    className="text-theme-text-muted hover:text-theme-accent bg-white/10 hover:bg-white/20 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors flex items-center gap-2"
+                                    title="Open Suggestions"
+                                >
+                                    <Sparkles size={14} className="text-theme-accent" />
+                                    Suggestions
+                                </button>
+                            )}
                             <button
                                 onClick={() => setShowSidebar(!showSidebar)}
                                 className="text-theme-text-muted hover:text-theme-accent bg-white/10 hover:bg-white/20 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors flex items-center gap-2"
@@ -197,7 +207,17 @@ const ProjectWorkspace = () => {
                             <motion.div
                                 initial={{ y: -20, opacity: 0 }}
                                 animate={{ y: 0, opacity: 1 }}
+                                className="flex items-center gap-3"
                             >
+                                {activeTab === 'writing' && !showSuggestionsPane && (
+                                    <button
+                                        onClick={() => setShowSuggestionsPane(true)}
+                                        className="h-10 px-4 bg-theme-node backdrop-blur-md rounded-xl shadow-lg border border-white/20 text-[10px] font-bold text-theme-text-muted hover:text-theme-accent transition-all hover:scale-105 flex items-center gap-2 theme-panel"
+                                    >
+                                        <Sparkles size={14} className="text-theme-accent" />
+                                        SUGGESTIONS
+                                    </button>
+                                )}
                                 <button
                                     onClick={() => setIsHeaderHidden(false)}
                                     className="h-10 px-4 bg-theme-node backdrop-blur-md rounded-xl shadow-lg border border-white/20 text-[10px] font-bold text-theme-text-muted hover:text-theme-accent transition-all hover:scale-105 flex items-center gap-2 theme-panel"

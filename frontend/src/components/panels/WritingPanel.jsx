@@ -35,11 +35,12 @@ const WritingPanel = () => {
         setThinkingMode,
         setThinkingStreamOpen,
         showConfirm,
-        project
+        project,
+        showSuggestionsPane: showSuggestions,
+        setShowSuggestionsPane: setShowSuggestions
     } = useStore();
     const [focusedNodeId, setFocusedNodeId] = useState(null);
     const [suggestionTargetId, setSuggestionTargetId] = useState(null);
-    const [showSuggestions, setShowSuggestions] = useState(false);
     const [openTypeMenuId, setOpenTypeMenuId] = useState(null);
     const [showSuggestionContext, setShowSuggestionContext] = useState(false);
     const [showMinimap, setShowMinimap] = useState(true);
@@ -642,21 +643,6 @@ const WritingPanel = () => {
                         <div className="h-16" />
                     </div>
                 </div>
-
-                {!showSuggestions && (
-                    <button
-                        onClick={handleToggleSuggestions}
-                        className="absolute bottom-6 right-6 z-40 bg-white/80 backdrop-blur border border-theme-text-muted/10 shadow-lg rounded-full px-3 py-2 text-xs font-semibold text-theme-text-muted hover:text-theme-accent hover:border-theme-accent/30 transition-colors flex items-center gap-2"
-                        title="Open Suggestions"
-                    >
-                        <span className="grid grid-cols-2 gap-0.5">
-                            <span className="h-2 w-2 rounded-[3px] bg-theme-text-muted/60" />
-                            <span className="h-2 w-2 rounded-[3px] bg-theme-text-muted/60" />
-                            <span className="h-2 w-2 rounded-[3px] bg-theme-text-muted/60" />
-                        </span>
-                        Suggestions
-                    </button>
-                )}
 
                 {showMinimap && (
                     <div

@@ -98,6 +98,10 @@ const useStore = create((set, get) => ({
     thinkingGenerated: false,  // whether current suggestions used thinking pipeline
     setThinkingMode: (v) => set({ thinkingMode: v, thinkingSteps: [] }),
     setThinkingStreamOpen: (v) => set({ thinkingStreamOpen: v }),
+
+    showSuggestionsPane: false,
+    setShowSuggestionsPane: (v) => set({ showSuggestionsPane: v }),
+
     currentProjectId: null,
     currentChapterId: null,
     activeTab: 'canvas',

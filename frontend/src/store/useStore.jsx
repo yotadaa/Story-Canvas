@@ -92,6 +92,11 @@ const useStore = create((set, get) => ({
         related_locations: []
     },
     writingSuggestionsLoading: false,
+    thinkingMode: false,
+    thinkingSteps: [],         // [{step, content}] streamed live
+    thinkingStreamOpen: false, // whether thinking panel is expanded
+    setThinkingMode: (v) => set({ thinkingMode: v, thinkingSteps: [] }),
+    setThinkingStreamOpen: (v) => set({ thinkingStreamOpen: v }),
     currentProjectId: null,
     currentChapterId: null,
     activeTab: 'canvas',
@@ -298,6 +303,153 @@ const useStore = create((set, get) => ({
         }
     },
 
+    fetchWritingSuggestionsThinking: async (nodeId, instruction = '') => {
+        if (!nodeId) return;
+        set({ writingSuggestionsLoading: true, thinkingSteps: [], thinkingStreamOpen: true });
+        const body = instruction ? JSON.stringify({ instruction }) : '{}';
+        const token = localStorage.getItem('token');
+        const baseUrl = (await import('../api/axiosConfig')).default.defaults.baseURL || '';
+        try {
+            const response = await fetch(`${baseUrl}/ai/suggest/${nodeId}/thinking`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+                },
+                body,
+            });
+            if (!response.ok) throw new Error(`SSE request failed: ${response.status}`);
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder();
+            let buffer = '';
+            while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                buffer += decoder.decode(value, { stream: true });
+                const lines = buffer.split('\n');
+                buffer = lines.pop();
+                for (const line of lines) {
+                    if (!line.startsWith('data: ')) continue;
+                    const raw = line.slice(6).trim();
+                    if (raw === '[DONE]') break;
+                    try {
+                        const parsed = JSON.parse(raw);
+                        if (parsed.step === 'done') {
+                            // Final context metadata
+                            set({
+                                writingSuggestionsContext: {
+                                    rag_context: Array.isArray(parsed.rag_context) ? parsed.rag_context : [],
+                                    story_context: Array.isArray(parsed.story_context) ? parsed.story_context : [],
+                                    recent_paragraphs: Array.isArray(parsed.recent_paragraphs) ? parsed.recent_paragraphs : [],
+                                    related_characters: Array.isArray(parsed.related_characters) ? parsed.related_characters : [],
+                                    related_locations: Array.isArray(parsed.related_locations) ? parsed.related_locations : [],
+                                }
+                            });
+                        } else if (parsed.step === 'output' && parsed.content) {
+                            // Parse the final suggestions
+                            const lines = parsed.content.split('\n').filter(Boolean);
+                            set({ writingSuggestions: lines });
+                            // Also update thinkingSteps with output
+                            set(state => ({ thinkingSteps: [...state.thinkingSteps, parsed] }));
+                        } else if (parsed.step && parsed.content !== '') {
+                            // Streaming a thinking step with content — update or append
+                            set(state => {
+                                const steps = [...state.thinkingSteps];
+                                const lastIdx = steps.map(s => s.step).lastIndexOf(parsed.step);
+                                if (lastIdx >= 0 && steps[lastIdx].content === '') {
+                                    steps[lastIdx] = parsed;
+                                } else {
+                                    steps.push(parsed);
+                                }
+                                return { thinkingSteps: steps };
+                            });
+                        } else if (parsed.step && parsed.content === '') {
+                            // Empty content = step starting signal
+                            set(state => ({ thinkingSteps: [...state.thinkingSteps, parsed] }));
+                        }
+                    } catch { /* ignore */ }
+                }
+            }
+        } catch (error) {
+            console.error('Error fetching thinking suggestions:', error);
+            get().showAlert('Suggestion Error', 'Unable to fetch thinking suggestions. Please try again.');
+            set({ writingSuggestions: [] });
+        } finally {
+            set({ writingSuggestionsLoading: false });
+        }
+    },
+
+    fetchChapterSuggestionsThinking: async (chapterId, instruction = '') => {
+        if (!chapterId) return;
+        set({ writingSuggestionsLoading: true, thinkingSteps: [], thinkingStreamOpen: true });
+        const body = instruction ? JSON.stringify({ instruction }) : '{}';
+        const token = localStorage.getItem('token');
+        const baseUrl = (await import('../api/axiosConfig')).default.defaults.baseURL || '';
+        try {
+            const response = await fetch(`${baseUrl}/ai/suggest-chapter/${chapterId}/thinking`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+                },
+                body,
+            });
+            if (!response.ok) throw new Error(`SSE request failed: ${response.status}`);
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder();
+            let buffer = '';
+            while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                buffer += decoder.decode(value, { stream: true });
+                const lines = buffer.split('\n');
+                buffer = lines.pop();
+                for (const line of lines) {
+                    if (!line.startsWith('data: ')) continue;
+                    const raw = line.slice(6).trim();
+                    if (raw === '[DONE]') break;
+                    try {
+                        const parsed = JSON.parse(raw);
+                        if (parsed.step === 'done') {
+                            set({
+                                writingSuggestionsContext: {
+                                    rag_context: Array.isArray(parsed.rag_context) ? parsed.rag_context : [],
+                                    story_context: Array.isArray(parsed.story_context) ? parsed.story_context : [],
+                                    recent_paragraphs: Array.isArray(parsed.recent_paragraphs) ? parsed.recent_paragraphs : [],
+                                    related_characters: Array.isArray(parsed.related_characters) ? parsed.related_characters : [],
+                                    related_locations: Array.isArray(parsed.related_locations) ? parsed.related_locations : [],
+                                }
+                            });
+                        } else if (parsed.step === 'output' && parsed.content) {
+                            const lines = parsed.content.split('\n').filter(Boolean);
+                            set({ writingSuggestions: lines });
+                            set(state => ({ thinkingSteps: [...state.thinkingSteps, parsed] }));
+                        } else if (parsed.step && parsed.content !== '') {
+                            set(state => {
+                                const steps = [...state.thinkingSteps];
+                                const lastIdx = steps.map(s => s.step).lastIndexOf(parsed.step);
+                                if (lastIdx >= 0 && steps[lastIdx].content === '') {
+                                    steps[lastIdx] = parsed;
+                                } else {
+                                    steps.push(parsed);
+                                }
+                                return { thinkingSteps: steps };
+                            });
+                        } else if (parsed.step && parsed.content === '') {
+                            set(state => ({ thinkingSteps: [...state.thinkingSteps, parsed] }));
+                        }
+                    } catch { /* ignore */ }
+                }
+            }
+        } catch (error) {
+            console.error('Error fetching thinking chapter suggestions:', error);
+            get().showAlert('Suggestion Error', 'Unable to fetch thinking suggestions.');
+            set({ writingSuggestions: [] });
+        } finally {
+            set({ writingSuggestionsLoading: false });
+        }
+    },
+
     fetchChapterSuggestions: async (chapterId, instruction = '') => {
         if (!chapterId) return;
         set({ writingSuggestionsLoading: true });
@@ -334,6 +486,8 @@ const useStore = create((set, get) => ({
 
     clearWritingSuggestions: () => set({
         writingSuggestions: [],
+        thinkingSteps: [],
+        thinkingStreamOpen: false,
         writingSuggestionsContext: {
             rag_context: [],
             story_context: [],

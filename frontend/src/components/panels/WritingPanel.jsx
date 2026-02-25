@@ -1,6 +1,6 @@
 import React, { useMemo, useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Sparkles, X, Trash2 } from 'lucide-react';
+import { Sparkles, X, Trash2, Brain, ChevronDown, ChevronUp } from 'lucide-react';
 import CustomTextArea from '../ui/CustomTextArea';
 import CustomSelect from '../ui/CustomSelect';
 import ProjectOnboardingModal from '../modals/ProjectOnboardingModal';
@@ -25,7 +25,14 @@ const WritingPanel = () => {
         writingSuggestionsContext,
         fetchWritingSuggestions,
         fetchChapterSuggestions,
+        fetchWritingSuggestionsThinking,
+        fetchChapterSuggestionsThinking,
         clearWritingSuggestions,
+        thinkingMode,
+        thinkingSteps,
+        thinkingStreamOpen,
+        setThinkingMode,
+        setThinkingStreamOpen,
         showConfirm,
         project
     } = useStore();
@@ -218,7 +225,11 @@ const WritingPanel = () => {
         setSuggestionTargetId(targetNode.id);
         setShowSuggestions(true);
         setShowSuggestionContext(false);
-        await fetchWritingSuggestions(nodeId, customPrompt);
+        if (thinkingMode) {
+            await fetchWritingSuggestionsThinking(nodeId, customPrompt);
+        } else {
+            await fetchWritingSuggestions(nodeId, customPrompt);
+        }
     };
 
     const runChapterSuggestionFetch = async (chapterId) => {
@@ -227,7 +238,11 @@ const WritingPanel = () => {
         setSuggestionTargetId(null);
         setShowSuggestions(true);
         setShowSuggestionContext(false);
-        await fetchChapterSuggestions(chapterId, customPrompt);
+        if (thinkingMode) {
+            await fetchChapterSuggestionsThinking(chapterId, customPrompt);
+        } else {
+            await fetchChapterSuggestions(chapterId, customPrompt);
+        }
     };
 
     const handleShowSuggestions = async (nodeIdOverride = null) => {
@@ -734,6 +749,30 @@ const WritingPanel = () => {
                                 />
                             </div>
 
+                            {/* Custom Think Toggle */}
+                            <div className="mb-4 flex items-center justify-between px-1">
+                                <div className="flex items-center gap-2">
+                                    <Brain size={13} className={thinkingMode ? 'text-violet-500' : 'text-theme-text-muted'} />
+                                    <span className={`text-xs font-semibold tracking-wide ${thinkingMode ? 'text-violet-600' : 'text-theme-text-muted'}`}>Think</span>
+                                </div>
+                                {/* Custom toggle pill */}
+                                <button
+                                    type="button"
+                                    role="switch"
+                                    aria-checked={thinkingMode}
+                                    onClick={() => setThinkingMode(!thinkingMode)}
+                                    className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors duration-300 focus:outline-none ${thinkingMode
+                                            ? 'bg-gradient-to-r from-violet-500 to-purple-600 shadow-[0_0_10px_rgba(139,92,246,0.4)]'
+                                            : 'bg-gray-200'
+                                        }`}
+                                >
+                                    <span
+                                        className={`inline-block h-4 w-4 rounded-full bg-white shadow-sm transform transition-transform duration-300 ${thinkingMode ? 'translate-x-6' : 'translate-x-1'
+                                            }`}
+                                    />
+                                </button>
+                            </div>
+
                             <button
                                 onClick={() => {
                                     if (resolvedSuggestionNode) {
@@ -745,9 +784,15 @@ const WritingPanel = () => {
                                     }
                                 }}
                                 disabled={(!orderedChapterNodes.length && !currentChapterId) || writingSuggestionsLoading}
-                                className="w-full flex items-center justify-center gap-2 rounded-xl bg-theme-accent px-4 py-3 text-sm font-medium text-white transition hover:bg-theme-accent/90 disabled:opacity-50 shadow-sm"
+                                className={`w-full flex items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-medium text-white transition disabled:opacity-50 shadow-sm ${thinkingMode
+                                        ? 'bg-gradient-to-r from-violet-500 to-purple-600 hover:from-violet-600 hover:to-purple-700 shadow-violet-200'
+                                        : 'bg-theme-accent hover:bg-theme-accent/90'
+                                    }`}
                             >
-                                {writingSuggestionsLoading ? 'Thinking...' : 'Inspire Me'}
+                                {writingSuggestionsLoading
+                                    ? (thinkingMode ? <><Brain size={14} className="animate-pulse" /> Processing...</> : 'Thinking...')
+                                    : (thinkingMode ? <><Brain size={14} /> Inspire Me</> : 'Inspire Me')
+                                }
                             </button>
 
                         </div>
@@ -883,6 +928,91 @@ const WritingPanel = () => {
                                     <X size={14} />
                                 </button>
                             </div>
+
+                            {/* Thinking stream indicator */}
+                            {thinkingMode && writingSuggestionsLoading && (
+                                <button
+                                    type="button"
+                                    onClick={() => setThinkingStreamOpen(!thinkingStreamOpen)}
+                                    className="w-full flex items-center justify-between gap-2 mb-3 px-3 py-2 rounded-xl bg-violet-50 border border-violet-200/60 text-violet-600 hover:bg-violet-100 transition-colors"
+                                >
+                                    <span className="flex items-center gap-2 text-xs font-semibold">
+                                        <Brain size={13} className="animate-pulse" />
+                                        Thinking...
+                                    </span>
+                                    {thinkingStreamOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                                </button>
+                            )}
+                            {thinkingMode && !writingSuggestionsLoading && thinkingSteps.length > 0 && (
+                                <button
+                                    type="button"
+                                    onClick={() => setThinkingStreamOpen(!thinkingStreamOpen)}
+                                    className="w-full flex items-center justify-between gap-2 mb-3 px-3 py-2 rounded-xl bg-violet-50 border border-violet-200/60 text-violet-500 hover:bg-violet-100 transition-colors"
+                                >
+                                    <span className="flex items-center gap-2 text-xs font-semibold">
+                                        <Brain size={13} />
+                                        Thought Process
+                                    </span>
+                                    {thinkingStreamOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                                </button>
+                            )}
+
+                            {/* Thinking Stream Panel */}
+                            <AnimatePresence>
+                                {thinkingStreamOpen && thinkingSteps.length > 0 && (
+                                    <motion.div
+                                        initial={{ height: 0, opacity: 0 }}
+                                        animate={{ height: 'auto', opacity: 1 }}
+                                        exit={{ height: 0, opacity: 0 }}
+                                        transition={{ duration: 0.22, ease: 'easeOut' }}
+                                        className="overflow-hidden mb-4"
+                                    >
+                                        <div className="rounded-xl border border-violet-200/50 bg-gradient-to-b from-violet-50/80 to-white/60 p-3 space-y-3">
+                                            {thinkingSteps
+                                                .filter(s => s.content && s.step !== 'output')
+                                                .map((step, idx) => {
+                                                    const meta = {
+                                                        planner: { icon: '🗂', label: 'Planning', color: 'text-violet-600', bg: 'bg-violet-100/60' },
+                                                        executor: { icon: '⚙️', label: 'Reasoning', color: 'text-blue-600', bg: 'bg-blue-50/60' },
+                                                        validator: { icon: '✅', label: 'Validating', color: 'text-emerald-600', bg: 'bg-emerald-50/60' },
+                                                        output: { icon: '✨', label: 'Generating', color: 'text-amber-600', bg: 'bg-amber-50/60' },
+                                                        error: { icon: '⚠️', label: 'Error', color: 'text-red-500', bg: 'bg-red-50/60' },
+                                                    }[step.step] || { icon: '•', label: step.step, color: 'text-theme-text-muted', bg: 'bg-white/60' };
+                                                    return (
+                                                        <motion.div
+                                                            key={`step-${idx}`}
+                                                            initial={{ opacity: 0, y: 8 }}
+                                                            animate={{ opacity: 1, y: 0 }}
+                                                            transition={{ delay: 0.05 * idx }}
+                                                            className={`rounded-lg ${meta.bg} p-2.5`}
+                                                        >
+                                                            <p className={`text-[10px] font-bold uppercase tracking-widest ${meta.color} mb-1.5 flex items-center gap-1`}>
+                                                                <span>{meta.icon}</span> {meta.label}
+                                                            </p>
+                                                            <p className="text-xs text-theme-text/80 leading-relaxed whitespace-pre-wrap">
+                                                                {step.content}
+                                                            </p>
+                                                        </motion.div>
+                                                    );
+                                                })}
+                                            {writingSuggestionsLoading && (
+                                                <div className="flex items-center gap-2 px-2 py-1">
+                                                    <div className="flex gap-1">
+                                                        {[0, 1, 2].map(i => (
+                                                            <span
+                                                                key={i}
+                                                                className="h-1.5 w-1.5 rounded-full bg-violet-400 animate-bounce"
+                                                                style={{ animationDelay: `${i * 0.15}s` }}
+                                                            />
+                                                        ))}
+                                                    </div>
+                                                    <span className="text-[10px] text-violet-500">Processing...</span>
+                                                </div>
+                                            )}
+                                        </div>
+                                    </motion.div>
+                                )}
+                            </AnimatePresence>
 
                             <div className="space-y-4">
                                 {resolvedSuggestionNode && (

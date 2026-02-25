@@ -56,6 +56,7 @@ const CustomTextArea = ({
     value,
     onChange,
     onEnter,
+    onEmptyBackspace,
     placeholder = "",
     className = "",
     style = {},
@@ -218,6 +219,15 @@ const CustomTextArea = ({
             if (typeof onEnter === 'function') {
                 onEnter();
             }
+            return;
+        }
+
+        if (e.key === 'Backspace') {
+            const currentValue = value ?? '';
+            if (currentValue.length === 0 && typeof onEmptyBackspace === 'function') {
+                e.preventDefault();
+                onEmptyBackspace();
+            }
         }
     };
 
@@ -257,6 +267,7 @@ const CustomTextArea = ({
         fontFamily: style.fontFamily || 'inherit',
         fontSize: style.fontSize || 'inherit',
         lineHeight: style.lineHeight || '1.5',
+        letterSpacing: style.letterSpacing || 'normal',
         color: 'transparent',
         WebkitTextFillColor: 'transparent',
         textShadow: '0 0 0 transparent',
@@ -273,6 +284,7 @@ const CustomTextArea = ({
         fontFamily: style.fontFamily || 'inherit',
         fontSize: style.fontSize || 'inherit',
         lineHeight: style.lineHeight || '1.5',
+        letterSpacing: style.letterSpacing || 'normal',
         transform: `translateY(${-scrollTop}px)`,
         padding: 0
     };

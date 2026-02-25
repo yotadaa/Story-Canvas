@@ -268,6 +268,7 @@ const CustomTextArea = ({
         fontSize: style.fontSize || 'inherit',
         lineHeight: style.lineHeight || '1.5',
         letterSpacing: style.letterSpacing || 'normal',
+        fontWeight: style.fontWeight || 'inherit',
         color: 'transparent',
         WebkitTextFillColor: 'transparent',
         textShadow: '0 0 0 transparent',
@@ -285,6 +286,7 @@ const CustomTextArea = ({
         fontSize: style.fontSize || 'inherit',
         lineHeight: style.lineHeight || '1.5',
         letterSpacing: style.letterSpacing || 'normal',
+        fontWeight: style.fontWeight || 'inherit',
         transform: `translateY(${-scrollTop}px)`,
         padding: 0
     };

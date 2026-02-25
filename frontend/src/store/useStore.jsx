@@ -84,7 +84,12 @@ const useStore = create((set, get) => ({
     aiResults: null,
     aiLoading: false,
     writingSuggestions: [],
-    writingSuggestionsContext: [],
+    writingSuggestionsContext: {
+        rag_context: [],
+        recent_paragraphs: [],
+        related_characters: [],
+        related_locations: []
+    },
     writingSuggestionsLoading: false,
     currentProjectId: null,
     currentChapterId: null,
@@ -268,20 +273,38 @@ const useStore = create((set, get) => ({
             const res = await api.post(`/ai/suggest/${nodeId}`);
             set({
                 writingSuggestions: Array.isArray(res.data?.options) ? res.data.options : [],
-                writingSuggestionsContext: Array.isArray(res.data?.rag_context) ? res.data.rag_context : []
+                writingSuggestionsContext: {
+                    rag_context: Array.isArray(res.data?.rag_context) ? res.data.rag_context : [],
+                    recent_paragraphs: Array.isArray(res.data?.recent_paragraphs) ? res.data.recent_paragraphs : [],
+                    related_characters: Array.isArray(res.data?.related_characters) ? res.data.related_characters : [],
+                    related_locations: Array.isArray(res.data?.related_locations) ? res.data.related_locations : []
+                }
             });
         } catch (error) {
             console.error('Error fetching writing suggestions:', error);
             set({
                 writingSuggestions: ["✨ [Error] Unable to fetch suggestions right now."],
-                writingSuggestionsContext: []
+                writingSuggestionsContext: {
+                    rag_context: [],
+                    recent_paragraphs: [],
+                    related_characters: [],
+                    related_locations: []
+                }
             });
         } finally {
             set({ writingSuggestionsLoading: false });
         }
     },
 
-    clearWritingSuggestions: () => set({ writingSuggestions: [], writingSuggestionsContext: [] }),
+    clearWritingSuggestions: () => set({
+        writingSuggestions: [],
+        writingSuggestionsContext: {
+            rag_context: [],
+            recent_paragraphs: [],
+            related_characters: [],
+            related_locations: []
+        }
+    }),
 
     openBubbleSettings: (nodeId) => set({ bubbleSettingsOpen: true, activeBubbleId: nodeId }),
     closeBubbleSettings: () => set({ bubbleSettingsOpen: false, activeBubbleId: null }),

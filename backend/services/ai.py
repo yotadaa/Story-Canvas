@@ -16,6 +16,8 @@ FALLBACK_SUGGESTIONS = [
 ]
 MAX_PARAGRAPH_LOOKBACK = 200
 MAX_PARAGRAPH_EXCERPT = 220
+RECENT_PARAGRAPH_LIMIT = 3
+RELATED_ENTITY_LIMIT = 4
 
 
 def _tokenize(text: str) -> List[str]:
@@ -58,6 +60,7 @@ def _parse_numbered_response(text: str) -> List[str]:
 
 def _build_suggestion_prompt(
     context: str,
+    recent_paragraphs: List[Dict[str, Any]],
     rag_paragraphs: List[Dict[str, Any]],
     characters: List[str],
     locations: List[str],
@@ -65,6 +68,13 @@ def _build_suggestion_prompt(
     sections: List[str] = []
     if context:
         sections.append(f"Story context:\n{context.strip()}")
+
+    if recent_paragraphs:
+        formatted = []
+        for idx, paragraph in enumerate(recent_paragraphs, start=1):
+            excerpt = paragraph.get("excerpt", "")
+            formatted.append(f"{idx}. {excerpt}")
+        sections.append("Recent paragraphs (for reference only):\n" + "\n".join(formatted))
 
     if rag_paragraphs:
         formatted = []
@@ -76,13 +86,18 @@ def _build_suggestion_prompt(
         sections.append("Relevant passages:\n" + "\n".join(formatted))
 
     if characters:
-        sections.append("Characters:\n" + "\n".join(f"- {entry}" for entry in characters))
+        sections.append(
+            "Characters:\n" + "\n".join(f"- {entry}" for entry in characters)
+        )
 
     if locations:
         sections.append("Locations:\n" + "\n".join(f"- {entry}" for entry in locations))
 
     sections.append(
-        "Instructions: Provide 3 fresh story continuation ideas. Make each idea no longer than two sentences, keep them distinct, and format them as a numbered list (1., 2., 3.)."
+        "Instructions: Provide 3 fresh story continuation ideas for ONLY the current paragraph. "
+        "Make each idea no longer than two sentences, keep them distinct, and format them as a numbered list (1., 2., 3.). "
+        "Do NOT quote or reuse sentences from the Recent paragraphs or Relevant passages; use them only as background understanding. "
+        "IMPORTANT: Write the ideas in the exact same language used in the Story context (e.g. if the context is in Indonesian, write in Indonesian)."
     )
 
     return "\n\n".join(sections)
@@ -112,6 +127,7 @@ Text to enhance:
 
 def suggest_next(
     context: str,
+    recent_paragraphs: Optional[List[Dict[str, Any]]] = None,
     rag_paragraphs: Optional[List[Dict[str, Any]]] = None,
     characters: Optional[List[str]] = None,
     locations: Optional[List[str]] = None,
@@ -119,11 +135,12 @@ def suggest_next(
     if not client:
         return FALLBACK_SUGGESTIONS
 
+    recent_paragraphs = recent_paragraphs or []
     rag_paragraphs = rag_paragraphs or []
     characters = characters or []
     locations = locations or []
 
-    prompt = _build_suggestion_prompt(context, rag_paragraphs, characters, locations)
+    prompt = _build_suggestion_prompt(context, recent_paragraphs, rag_paragraphs, characters, locations)
 
     try:
         response = client.chat.completions.create(
@@ -140,7 +157,9 @@ def suggest_next(
         return FALLBACK_SUGGESTIONS
 
 
-def fetch_related_paragraphs(project_id: int, base_text: str, db, limit: int = 5) -> List[Dict[str, Any]]:
+def fetch_related_paragraphs(
+    project_id: int, base_text: str, db, limit: int = 5
+) -> List[Dict[str, Any]]:
     if not base_text:
         return []
     base_set = set(_tokenize(base_text))
@@ -178,21 +197,81 @@ def fetch_related_paragraphs(project_id: int, base_text: str, db, limit: int = 5
     return scored[:limit]
 
 
-def gather_characters_summary(project_id: int, db, limit: int = 4) -> List[str]:
+def fetch_recent_paragraphs(node_id: int, db, limit: int = RECENT_PARAGRAPH_LIMIT) -> List[Dict[str, Any]]:
     from ..databases import models
 
-    characters = (
-        db.query(models.Character)
-        .filter(models.Character.project_id == project_id)
-        .order_by(models.Character.id.desc())
-        .limit(limit)
+    node = db.query(models.StoryNode).filter(models.StoryNode.id == node_id).first()
+    if not node:
+        return []
+
+    query = db.query(models.StoryNode).filter(models.StoryNode.project_id == node.project_id)
+    if node.chapter_id:
+        query = query.filter(models.StoryNode.chapter_id == node.chapter_id)
+
+    nodes = (
+        query.order_by(models.StoryNode.pos_y.asc(), models.StoryNode.created_at.asc())
         .all()
     )
+    if not nodes:
+        return []
+
+    idx = next((i for i, item in enumerate(nodes) if item.id == node_id), None)
+    if idx is None:
+        return []
+
+    recent_nodes = nodes[max(0, idx - limit):idx]
+    return [
+        {
+            "node_id": item.id,
+            "excerpt": _format_excerpt(item.content or item.title or "")
+        }
+        for item in recent_nodes
+        if item.content or item.title
+    ]
+
+
+def gather_characters_summary(
+    project_id: int,
+    db,
+    base_text: str = "",
+    node_id: Optional[int] = None,
+    limit: int = RELATED_ENTITY_LIMIT,
+) -> List[str]:
+    from ..databases import models
+
+    characters = db.query(models.Character).filter(models.Character.project_id == project_id).all()
+    node_character_ids = set()
+    if node_id is not None:
+        node = db.query(models.StoryNode).filter(models.StoryNode.id == node_id).first()
+        if node:
+            node_character_ids.update([c.id for c in node.characters])
+            if isinstance(node.metadata_json, dict):
+                meta_char = node.metadata_json.get("character")
+                if meta_char:
+                    node_character_ids.add(int(meta_char))
+
+    base_set = set(_tokenize(base_text))
+    scored = []
+    for char in characters:
+        name_tokens = set(_tokenize(char.name))
+        score = _similarity_score(base_set, char.name)
+        if char.id in node_character_ids:
+            score += 3
+        if name_tokens & base_set:
+            score += 1
+        if score <= 0:
+            continue
+        scored.append((score, char))
+
+    scored.sort(key=lambda item: item[0], reverse=True)
+    selected = [char for _, char in scored[:limit]]
 
     summaries = []
-    for char in characters:
+    for char in selected:
         description = char.description or ""
-        metadata = char.personality_json if isinstance(char.personality_json, dict) else {}
+        metadata = (
+            char.personality_json if isinstance(char.personality_json, dict) else {}
+        )
         extras = []
         if metadata.get("role"):
             extras.append(f"role: {metadata.get('role')}")
@@ -208,45 +287,40 @@ def gather_characters_summary(project_id: int, db, limit: int = 4) -> List[str]:
     return summaries
 
 
-def gather_locations_summary(project_id: int, db, limit: int = 4) -> List[str]:
+def gather_locations_summary(
+    project_id: int,
+    db,
+    base_text: str = "",
+    limit: int = RELATED_ENTITY_LIMIT,
+) -> List[str]:
     from ..databases import models
 
-    locations = (
-        db.query(models.Location)
-        .filter(models.Location.project_id == project_id)
-        .order_by(models.Location.id.desc())
-        .limit(limit)
-        .all()
-    )
+    locations = db.query(models.Location).filter(models.Location.project_id == project_id).all()
+    base_set = set(_tokenize(base_text))
+    scored = []
+    for place in locations:
+        score = _similarity_score(base_set, place.name)
+        if score <= 0:
+            continue
+        scored.append((score, place))
+    scored.sort(key=lambda item: item[0], reverse=True)
+    selected = [place for _, place in scored[:limit]]
 
     summaries = []
-    for place in locations:
-        descriptor = place.description or place.importance or place.climate or "No details yet."
+    for place in selected:
+        descriptor = (
+            place.description or place.importance or place.climate or "No details yet."
+        )
         summaries.append(f"{place.name} — {descriptor}")
     return summaries
 
 
 def build_story_context(node_id: int, db) -> str:
-    from ..databases.models import StoryNode, StoryEdge
+    from ..databases.models import StoryNode
 
-    path_texts = []
-    current_node_id = node_id
+    # "scope suggestion hanya untuk 1 paragraf, jadi konten paragraf lain jangan muncul"
+    node = db.query(StoryNode).filter(StoryNode.id == node_id).first()
+    if not node:
+        return ""
 
-    for _ in range(5):
-        node = db.query(StoryNode).filter(StoryNode.id == current_node_id).first()
-        if not node:
-            break
-
-        text = node.content or node.title or ""
-        if text:
-            path_texts.insert(0, text)
-
-        edge = (
-            db.query(StoryEdge).filter(StoryEdge.to_node_id == current_node_id).first()
-        )
-        if not edge:
-            break
-
-        current_node_id = edge.from_node_id
-
-    return "\n\n".join(path_texts)
+    return node.content or node.title or ""

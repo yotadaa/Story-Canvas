@@ -489,20 +489,63 @@ const WritingPanel = () => {
                             )}
                         </div>
 
-                        {writingSuggestionsContext.length > 0 && !writingSuggestionsLoading && (
-                            <div className="mt-8 pt-4 border-t border-theme-text-muted/10">
-                                <h4 className="text-[10px] uppercase tracking-wider font-semibold text-theme-text-muted mb-3">Context Sources</h4>
-                                <ul className="space-y-3">
-                                    {writingSuggestionsContext.map((context, idx) => {
-                                        const key = context.paragraph_id ?? `${context.source}-${idx}`;
-                                        return (
-                                            <li key={`context-${key}`} className="bg-white/60 p-2 rounded border border-theme-text-muted/5">
-                                                <p className="text-[10px] font-medium text-theme-text mb-1 truncate">{context.source || 'Reference'}</p>
-                                                <p className="text-[10px] leading-relaxed text-theme-text-muted line-clamp-2">{context.excerpt || 'No excerpt available.'}</p>
-                                            </li>
-                                        );
-                                    })}
-                                </ul>
+                        {!writingSuggestionsLoading && (
+                            <div className="mt-8 pt-4 border-t border-theme-text-muted/10 space-y-5">
+                                {writingSuggestionsContext?.recent_paragraphs?.length > 0 && (
+                                    <div>
+                                        <h4 className="text-[10px] uppercase tracking-wider font-semibold text-theme-text-muted mb-3">Recent Paragraphs</h4>
+                                        <ul className="space-y-2">
+                                            {writingSuggestionsContext.recent_paragraphs.map((context, idx) => (
+                                                <li key={`recent-${context.node_id || idx}`} className="bg-white/60 p-2 rounded border border-theme-text-muted/5">
+                                                    <p className="text-[10px] leading-relaxed text-theme-text-muted line-clamp-2">{context.excerpt || 'No excerpt available.'}</p>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    </div>
+                                )}
+
+                                {writingSuggestionsContext?.rag_context?.length > 0 && (
+                                    <div>
+                                        <h4 className="text-[10px] uppercase tracking-wider font-semibold text-theme-text-muted mb-3">Related Paragraphs (RAG)</h4>
+                                        <ul className="space-y-3">
+                                            {writingSuggestionsContext.rag_context.map((context, idx) => {
+                                                const key = context.paragraph_id ?? `${context.source}-${idx}`;
+                                                return (
+                                                    <li key={`context-${key}`} className="bg-white/60 p-2 rounded border border-theme-text-muted/5">
+                                                        <p className="text-[10px] font-medium text-theme-text mb-1 truncate">{context.source || 'Reference'}</p>
+                                                        <p className="text-[10px] leading-relaxed text-theme-text-muted line-clamp-2">{context.excerpt || 'No excerpt available.'}</p>
+                                                    </li>
+                                                );
+                                            })}
+                                        </ul>
+                                    </div>
+                                )}
+
+                                {writingSuggestionsContext?.related_characters?.length > 0 && (
+                                    <div>
+                                        <h4 className="text-[10px] uppercase tracking-wider font-semibold text-theme-text-muted mb-3">Related Characters</h4>
+                                        <ul className="space-y-2">
+                                            {writingSuggestionsContext.related_characters.map((entry, idx) => (
+                                                <li key={`char-${idx}`} className="bg-white/60 p-2 rounded border border-theme-text-muted/5">
+                                                    <p className="text-[10px] leading-relaxed text-theme-text-muted">{entry}</p>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    </div>
+                                )}
+
+                                {writingSuggestionsContext?.related_locations?.length > 0 && (
+                                    <div>
+                                        <h4 className="text-[10px] uppercase tracking-wider font-semibold text-theme-text-muted mb-3">Related Places</h4>
+                                        <ul className="space-y-2">
+                                            {writingSuggestionsContext.related_locations.map((entry, idx) => (
+                                                <li key={`loc-${idx}`} className="bg-white/60 p-2 rounded border border-theme-text-muted/5">
+                                                    <p className="text-[10px] leading-relaxed text-theme-text-muted">{entry}</p>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    </div>
+                                )}
                             </div>
                         )}
                     </div>

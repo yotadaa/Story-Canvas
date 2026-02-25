@@ -259,6 +259,14 @@ class RAGParagraphPreview(BaseModel):
         from_attributes = True
 
 
+class RecentParagraphPreview(BaseModel):
+    node_id: int
+    excerpt: str
+
+    class Config:
+        from_attributes = True
+
+
 class AIEnhanceResponse(BaseModel):
     original: str
     enhanced: str
@@ -267,3 +275,6 @@ class AIEnhanceResponse(BaseModel):
 class AISuggestResponse(BaseModel):
     options: List[str]
     rag_context: Optional[List[RAGParagraphPreview]] = None
+    recent_paragraphs: Optional[List[RecentParagraphPreview]] = None
+    related_characters: Optional[List[str]] = None
+    related_locations: Optional[List[str]] = None

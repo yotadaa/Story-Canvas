@@ -11,6 +11,7 @@ from ..services.ai import (
     suggest_next,
     build_story_context,
     fetch_related_paragraphs,
+    fetch_recent_paragraphs,
     gather_characters_summary,
     gather_locations_summary,
 )
@@ -49,12 +50,14 @@ def suggest_node(
     project = verify_project_ownership(node.project_id, current_user, db)
 
     context = build_story_context(node_id, db)
+    recent_paragraphs = fetch_recent_paragraphs(node_id, db)
     rag_paragraphs = fetch_related_paragraphs(project.id, context, db)
-    characters = gather_characters_summary(project.id, db)
-    locations = gather_locations_summary(project.id, db)
+    characters = gather_characters_summary(project.id, db, base_text=context, node_id=node_id)
+    locations = gather_locations_summary(project.id, db, base_text=context)
 
     options = suggest_next(
         context=context,
+        recent_paragraphs=recent_paragraphs,
         rag_paragraphs=rag_paragraphs,
         characters=characters,
         locations=locations,
@@ -70,4 +73,10 @@ def suggest_node(
     db.add(suggestion_record)
     db.commit()
 
-    return {"options": options, "rag_context": rag_paragraphs}
+    return {
+        "options": options,
+        "rag_context": rag_paragraphs,
+        "recent_paragraphs": recent_paragraphs,
+        "related_characters": characters,
+        "related_locations": locations,
+    }

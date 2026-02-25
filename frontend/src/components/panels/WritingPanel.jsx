@@ -644,6 +644,17 @@ const WritingPanel = () => {
                     </div>
                 </div>
 
+                {!showSuggestions && (
+                    <button
+                        onClick={() => setShowSuggestions(true)}
+                        className="absolute top-6 right-6 z-40 bg-white/80 backdrop-blur border border-theme-text-muted/10 shadow-lg rounded-full px-3 py-2 text-xs font-semibold text-theme-text-muted hover:text-theme-accent hover:border-theme-accent/30 transition-colors flex items-center gap-2"
+                        title="Open Suggestions"
+                    >
+                        <Sparkles size={14} className="text-theme-accent" />
+                        Suggestions
+                    </button>
+                )}
+
                 {showMinimap && (
                     <div
                         ref={minimapRef}

@@ -10,11 +10,13 @@ import { NODE_TYPES } from '../../constants/nodeTypes';
 const WritingPanel = () => {
     const {
         nodes,
+        edges,
         chapters,
         currentChapterId,
         setCurrentChapterId,
         currentProjectId,
         addNode,
+        addEdge,
         removeNode,
         updateNodeData,
         updateChapter,
@@ -51,13 +53,56 @@ const WritingPanel = () => {
     }, [nodes, currentChapterId]);
 
     const orderedChapterNodes = useMemo(() => {
-        return [...currentChapterNodes].sort((a, b) => {
-            const ay = a.position?.y ?? 0;
-            const by = b.position?.y ?? 0;
-            if (ay !== by) return ay - by;
-            return Number(a.id) - Number(b.id);
+        if (!currentChapterNodes.length) return [];
+
+        const currentIds = new Set(currentChapterNodes.map((n) => n.id));
+        const childrenMap = new Map();
+        const inDegree = new Map();
+
+        currentChapterNodes.forEach((n) => {
+            childrenMap.set(n.id, []);
+            inDegree.set(n.id, 0);
         });
-    }, [currentChapterNodes]);
+
+        edges.forEach((edge) => {
+            if (currentIds.has(edge.source) && currentIds.has(edge.target)) {
+                childrenMap.get(edge.source).push(edge.target);
+                inDegree.set(edge.target, (inDegree.get(edge.target) || 0) + 1);
+            }
+        });
+
+        let roots = currentChapterNodes.filter((n) => inDegree.get(n.id) === 0);
+        roots.sort((a, b) => (a.position?.y ?? 0) - (b.position?.y ?? 0));
+
+        const ordered = [];
+        const visited = new Set();
+
+        const dfs = (nodeId) => {
+            if (visited.has(nodeId)) return;
+            visited.add(nodeId);
+            const node = currentChapterNodes.find((n) => n.id === nodeId);
+            if (node) ordered.push(node);
+
+            const childrenIds = childrenMap.get(nodeId) || [];
+            const childrenNodes = childrenIds
+                .map((id) => currentChapterNodes.find((n) => n.id === id))
+                .filter(Boolean);
+            childrenNodes.sort((a, b) => (a.position?.y ?? 0) - (b.position?.y ?? 0));
+
+            childrenNodes.forEach((child) => dfs(child.id));
+        };
+
+        roots.forEach((root) => dfs(root.id));
+
+        currentChapterNodes.forEach((node) => {
+            if (!visited.has(node.id)) {
+                ordered.push(node);
+                visited.add(node.id);
+            }
+        });
+
+        return ordered;
+    }, [currentChapterNodes, edges]);
 
     const activeBlock = (() => {
         if (!orderedChapterNodes.length) return null;
@@ -83,6 +128,7 @@ const WritingPanel = () => {
 
         let targetX = 0;
         let targetY = 0;
+        let parentNodeId = null;
 
         if (afterNode) {
             const sorted = orderedChapterNodes;
@@ -93,10 +139,12 @@ const WritingPanel = () => {
             const gap = nextY - currentY;
             targetY = gap > 10 ? currentY + gap / 2 : currentY + 8;
             targetX = afterNode.position?.x || 0;
+            parentNodeId = afterNode.id;
         } else if (orderedChapterNodes.length > 0) {
-            const highestY = orderedChapterNodes.reduce((max, node) => Math.max(max, node.position?.y || 0), 0);
-            targetY = highestY + 120;
-            targetX = orderedChapterNodes[0].position?.x || 0;
+            const lastNode = orderedChapterNodes[orderedChapterNodes.length - 1];
+            targetY = (lastNode.position?.y || 0) + 120;
+            targetX = lastNode.position?.x || 0;
+            parentNodeId = lastNode.id;
         } else if (nodes.length > 0) {
             const highestY = nodes.reduce((max, node) => Math.max(max, node.position?.y || 0), 0);
             targetY = highestY + 120;
@@ -114,6 +162,10 @@ const WritingPanel = () => {
             }
         });
         if (newNode) {
+            if (parentNodeId) {
+                await addEdge(currentProjectId, { source: parentNodeId, target: newNode.id });
+            }
+
             setFocusedNodeId(newNode.id);
             setSuggestionTargetId(newNode.id);
             setTimeout(() => {

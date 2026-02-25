@@ -76,6 +76,7 @@ const CustomTextArea = ({
     const textareaRef = useRef(null);
     const overlayRef = useRef(null);
     const [mentionPreview, setMentionPreview] = useState(null);
+    const [isFocused, setIsFocused] = useState(false);
 
     const syncAutoHeight = (textarea) => {
         if (!textarea || !autoResize) return;
@@ -256,7 +257,7 @@ const CustomTextArea = ({
         setScrollTop(e.target.scrollTop);
     };
 
-    const structuralWrapperClasses = `relative flex flex-col ${className.includes('flex-1') ? 'flex-1' : ''} ${className.includes('w-full') ? 'w-full' : ''}`;
+    const structuralWrapperClasses = `focus:outline-none overflow-hidden focus:border-none overflow-scroll outline-none  border-none relative flex flex-col ${className.includes('flex-1') ? 'flex-1' : ''} ${className.includes('w-full') ? 'w-full' : ''}`;
     const textAreaClassName = `custom-mention-textarea w-full ${autoResize ? 'h-auto overflow-hidden' : 'h-full'} bg-transparent border-none resize-none focus:ring-0 focus:outline-none transition-all nodrag ${className
         .replace('flex-1', '')
         .replace('w-full', '')
@@ -300,45 +301,106 @@ const CustomTextArea = ({
     };
 
     return (
-        <div className={structuralWrapperClasses}>
+        <div className={`relative ${className.includes('flex-1') ? 'flex-1' : ''} ${className.includes('w-full') ? 'w-full' : ''}`}>
+
+            {/* Shared content wrapper (IMPORTANT) */}
             <div
-                ref={overlayRef}
-                className={`mention-overlay border-none absolute inset-0 z-10 whitespace-pre-wrap break-words ${overlayInteractive ? 'pointer-events-auto cursor-text' : 'pointer-events-none'}`}
-                style={overlayStyle}
-                aria-hidden="true"
-                onClick={() => {
-                    if (overlayInteractive && typeof onOverlayClick === 'function') {
-                        onOverlayClick();
+                className={`
+    relative w-full h-full rounded-xl overflow-hidden
+    transition-[box-shadow] duration-200 ease-out
+    ${isFocused
+                        ? 'shadow-[0_0_0_2px_rgba(59,130,246,0.35)]'
+                        : 'shadow-[0_0_0_0px_rgba(59,130,246,0)]'
                     }
-                }}
+  `}
             >
-                {mentionSegments.map((segment, idx) => (
-                    segment.mention ? (
-                        <span
-                            key={`${segment.mention.id}-${idx}`}
-                            className="mention-highlight border-none"
-                            role="button"
-                            aria-label={`${segment.mention.type} mentimention-highlighton: ${segment.mention.name}`}
-                            style={{ color: segment.mention.color, borderColor: segment.mention.color }}
-                            onMouseEnter={(event) => handleMentionPointer(segment.mention, event)}
-                            onMouseMove={(event) => handleMentionPointer(segment.mention, event)}
-                            onMouseLeave={hideMentionPreview}
-                            onClick={(event) => {
-                                event.preventDefault();
-                                event.stopPropagation();
-                                handleMentionPointer(segment.mention, event);
-                            }}
-                        >
-                            {segment.mention.name}
-                        </span>
-                    ) : (
-                        segment.text && (
+                {/* Overlay */}
+                <div
+                    ref={overlayRef}
+                    onMouseDown={(e) => {
+                        if (overlayInteractive && onOverlayClick) {
+                            e.preventDefault();
+                            onOverlayClick(e);
+                        } else if (textareaRef.current) {
+                            textareaRef.current.focus();
+                            const end = textareaRef.current.value?.length ?? 0;
+                            textareaRef.current.selectionStart = end;
+                            textareaRef.current.selectionEnd = end;
+                        }
+                    }}
+                    onMouseLeave={hideMentionPreview}
+                    className={`
+                    absolute inset-0
+                    whitespace-pre-wrap break-words
+                `}
+                    style={{
+                        ...overlayStyle,
+                        padding: '0.5rem 0.75rem',
+                        zIndex: isFocused || !overlayInteractive ? 0 : 2,
+                        pointerEvents: isFocused || !overlayInteractive ? 'none' : 'auto'
+                    }}
+                >
+                    {mentionSegments.map((segment, idx) =>
+                        segment.mention ? (
+                            <span
+                                key={`${segment.mention.id}-${idx}`}
+                                className="mention-highlight"
+                                style={{
+                                    color: segment.mention.color,
+                                    borderColor: segment.mention.color
+                                }}
+                                onMouseEnter={(event) => handleMentionPointer(segment.mention, event)}
+                                onMouseLeave={hideMentionPreview}
+                            >
+                                {segment.mention.name}
+                            </span>
+                        ) : (
                             <span key={`text-${idx}`}>
                                 {segment.text}
                             </span>
                         )
-                    )
-                ))}
+                    )}
+                </div>
+
+                {/* Real Textarea */}
+                <textarea
+                    ref={(el) => {
+                        textareaRef.current = el;
+                        if (externalTextareaRef) {
+                            if (typeof externalTextareaRef === 'function') {
+                                externalTextareaRef(el);
+                            } else {
+                                // eslint-disable-next-line
+                                externalTextareaRef.current = el;
+                            }
+                        }
+                    }}
+                    onFocus={() => {
+                        setIsFocused(true);
+                    }}
+                    onBlur={() => {
+                        setIsFocused(false);
+                    }}
+                    value={value ?? ''}
+                    onChange={handleChange}
+                    onKeyDown={handleKeyDown}
+                    onScroll={handleScroll}
+                    placeholder={placeholder}
+                    className={`
+                    w-full h-full
+                    resize-none
+                    bg-transparent
+                    border-none
+                    outline-none
+                `}
+                    style={{
+                        ...textareaStyle,
+                        padding: '0.5rem 0.75rem',
+                        zIndex: isFocused || !overlayInteractive ? 2 : 1
+                    }}
+                    rows={rows}
+                    {...props}
+                />
             </div>
 
             {mentionPreview && (
@@ -349,53 +411,43 @@ const CustomTextArea = ({
                         left: mentionPreview.left
                     }}
                 >
-                    <p className="text-sm font-semibold text-theme-text">{mentionPreview.info.name}</p>
-                    <p className="text-[9px] uppercase tracking-wider text-theme-text-muted">{mentionPreview.info.type}</p>
-                    <p className="text-xs text-theme-text-muted leading-relaxed mt-1" style={{ maxHeight: '3rem', overflow: 'hidden' }}>
+                    <div className="text-[11px] font-bold uppercase tracking-widest text-theme-text-muted mb-2">
+                        {mentionPreview.info.type}
+                    </div>
+                    <div className="text-sm font-semibold text-theme-text mb-1">
+                        {mentionPreview.info.name}
+                    </div>
+                    <div className="text-xs text-theme-text-muted leading-relaxed">
                         {mentionPreview.info.preview}
-                    </p>
+                    </div>
                 </div>
             )}
-            <textarea
-                ref={(el) => {
-                    textareaRef.current = el;
-                    if (externalTextareaRef) {
-                        if (typeof externalTextareaRef === 'function') {
-                            externalTextareaRef(el);
-                        } else {
-                            externalTextareaRef.current = el;
-                        }
-                    }
-                }}
-                value={value ?? ''}
-                onChange={handleChange}
-                onKeyDown={handleKeyDown}
-                onScroll={handleScroll}
-                placeholder={placeholder}
-                className={textAreaClassName}
-                style={textareaStyle}
-                rows={rows}
-                {...props}
-            />
+
+            {/* Mention dropdown stays same */}
             {showMentions && filteredItems.length > 0 && (
                 <div
-                    className="absolute z-50 bg-white border border-gray-100 rounded-xl shadow-[0_8px_30px_rgb(0,0,0,0.12)] w-64 max-h-48 overflow-y-auto mt-2"
+                    className="absolute z-50 bg-white border border-gray-100 rounded-xl shadow-lg w-64 max-h-48 overflow-y-auto mt-2"
                     style={{ top: '100%', left: 0 }}
                 >
                     {filteredItems.map((item, idx) => (
                         <div
                             key={item.id}
-                            className={`px-3 py-2 cursor-pointer flex items-center justify-between text-sm ${idx === mentionIndex ? 'bg-theme-accent/10 text-theme-accent' : 'text-gray-700 hover:bg-gray-50'}`}
+                            className={`px-3 py-2 cursor-pointer flex items-center justify-between text-sm ${idx === mentionIndex
+                                ? 'bg-theme-accent/10 text-theme-accent'
+                                : 'hover:bg-gray-50'
+                                }`}
                             onClick={() => insertMention(item)}
                         >
                             <div className="flex items-center gap-2">
                                 <span
-                                    className="h-2 w-2 rounded-full shrink-0"
+                                    className="h-2 w-2 rounded-full"
                                     style={{ backgroundColor: item.color }}
                                 />
-                                <span className="font-medium">{item.name}</span>
+                                <span>{item.name}</span>
                             </div>
-                            <span className="text-[10px] uppercase text-gray-400 font-bold">{item.type}</span>
+                            <span className="text-[10px] uppercase text-gray-400 font-bold">
+                                {item.type}
+                            </span>
                         </div>
                     ))}
                 </div>

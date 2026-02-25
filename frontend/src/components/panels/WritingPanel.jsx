@@ -1,8 +1,9 @@
 import React, { useMemo, useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Sparkles, X } from 'lucide-react';
+import { Sparkles, X, Trash2 } from 'lucide-react';
 import CustomTextArea from '../ui/CustomTextArea';
 import CustomSelect from '../ui/CustomSelect';
+import ProjectOnboardingModal from '../modals/ProjectOnboardingModal';
 import useStore from '../../store/useStore';
 import { NODE_TYPES } from '../../constants/nodeTypes';
 
@@ -21,6 +22,7 @@ const WritingPanel = () => {
         writingSuggestionsLoading,
         writingSuggestionsContext,
         fetchWritingSuggestions,
+        fetchChapterSuggestions,
         clearWritingSuggestions,
         showConfirm,
         project
@@ -36,6 +38,8 @@ const WritingPanel = () => {
     const [isMinimapDragging, setIsMinimapDragging] = useState(false);
     const [minimapBlocks, setMinimapBlocks] = useState([]);
     const [lastDeletedInfo, setLastDeletedInfo] = useState(null);
+    const [customPrompt, setCustomPrompt] = useState('');
+    const [showOnboarding, setShowOnboarding] = useState(false);
     const scrollRef = useRef(null);
     const paragraphRefs = useRef(new Map());
     const paragraphWrapRefs = useRef(new Map());
@@ -162,7 +166,16 @@ const WritingPanel = () => {
         setSuggestionTargetId(targetNode.id);
         setShowSuggestions(true);
         setShowSuggestionContext(false);
-        await fetchWritingSuggestions(nodeId);
+        await fetchWritingSuggestions(nodeId, customPrompt);
+    };
+
+    const runChapterSuggestionFetch = async (chapterId) => {
+        if (!chapterId) return;
+        setFocusedNodeId(null);
+        setSuggestionTargetId(null);
+        setShowSuggestions(true);
+        setShowSuggestionContext(false);
+        await fetchChapterSuggestions(chapterId, customPrompt);
     };
 
     const handleShowSuggestions = async (nodeIdOverride = null) => {
@@ -288,7 +301,7 @@ const WritingPanel = () => {
     }, [showSuggestions, suggestionTargetId, activeBlock]);
 
     return (
-            <div className="flex h-full gap-0 bg-theme-bg1/40">
+        <div className="flex h-full gap-0 bg-theme-bg1/40">
             {/* Main Editor Section */}
             <div className="flex-1 flex flex-col h-full relative">
 
@@ -340,19 +353,47 @@ const WritingPanel = () => {
                             </div>
                         ) : (
                             <div className="flex flex-col items-center justify-center gap-4 rounded-xl border border-dashed border-theme-text-muted/20 p-12 text-center mt-12">
-                                <p className="text-lg font-medium text-theme-text/70">Select a chapter to start writing</p>
+                                {chapters.length === 0 ? (
+                                    <>
+                                        <p className="text-lg font-medium text-theme-text/70">It's quiet here...</p>
+                                        <button
+                                            onClick={() => setShowOnboarding(true)}
+                                            className="mt-2 inline-flex items-center gap-2 rounded-full bg-theme-accent px-6 py-2.5 text-sm font-medium text-white shadow-sm hover:bg-theme-accent/90 transition-colors"
+                                        >
+                                            <Sparkles size={16} /> Define your stories
+                                        </button>
+                                    </>
+                                ) : (
+                                    <p className="text-lg font-medium text-theme-text/70">Select a chapter to start writing</p>
+                                )}
                             </div>
                         )}
 
                         {currentChapterId && !blockCount ? (
-                            <div className="flex flex-col items-center justify-center gap-4 rounded-xl border border-dashed border-theme-text-muted/20 p-12 text-center">
+                            <div className="flex flex-col items-center justify-center gap-4 rounded-xl border border-dashed border-theme-text-muted/20 p-12 text-center mt-12">
                                 <p className="text-lg font-medium text-theme-text/70">It's quiet here...</p>
-                                <button
-                                    onClick={handleAddParagraph}
-                                    className="inline-flex items-center gap-2 rounded-full bg-theme-accent/10 px-6 py-2.5 text-sm font-medium text-theme-accent hover:bg-theme-accent hover:text-white transition-colors"
-                                >
-                                    Start writing
-                                </button>
+                                <div className="flex flex-col sm:flex-row items-center gap-4 mt-2">
+                                    {chapters.length <= 1 && (
+                                        <button
+                                            onClick={() => setShowOnboarding(true)}
+                                            className="inline-flex items-center gap-2 rounded-full bg-theme-accent px-6 py-2.5 text-sm font-medium text-white shadow-sm hover:bg-theme-accent/90 transition-colors"
+                                        >
+                                            <Sparkles size={16} /> Define your stories
+                                        </button>
+                                    )}
+                                    <button
+                                        onClick={() => handleAddParagraph(null, { scrollToBottom: true })}
+                                        className="inline-flex items-center gap-2 rounded-full bg-white px-6 py-2.5 text-sm font-medium text-theme-text-muted shadow-sm hover:text-theme-text transition-colors border border-theme-text-muted/10"
+                                    >
+                                        Start empty paragraph
+                                    </button>
+                                    <button
+                                        onClick={() => runChapterSuggestionFetch(currentChapterId)}
+                                        className="inline-flex items-center gap-2 rounded-full bg-theme-accent/10 px-6 py-2.5 text-sm font-medium text-theme-accent hover:bg-theme-accent hover:text-white transition-colors"
+                                    >
+                                        <Sparkles size={16} /> Generate Starter
+                                    </button>
+                                </div>
                             </div>
                         ) : null}
 
@@ -422,63 +463,85 @@ const WritingPanel = () => {
                                                         )}
                                                     </div>
 
-                                                    <button
-                                                        type="button"
-                                                        onClick={(e) => {
-                                                            e.stopPropagation();
-                                                            handleShowSuggestions(node.id);
-                                                        }}
-                                                        className={`p-1.5 rounded-full text-theme-text-muted hover:text-theme-accent hover:bg-theme-accent/10 transition-colors bg-white/60 backdrop-blur-sm shadow-sm border border-theme-text-muted/10 transition-opacity ${isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}
-                                                        title="Get AI Suggestions"
-                                                    >
-                                                        <Sparkles size={16} />
-                                                    </button>
+                                                    <div className="flex items-center gap-1">
+                                                        <button
+                                                            type="button"
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                showConfirm({
+                                                                    title: 'Delete Paragraph?',
+                                                                    message: 'Are you sure you want to delete this paragraph? This action cannot be undone.',
+                                                                    isDestructive: true,
+                                                                    onConfirm: () => {
+                                                                        handleRemoveParagraph(node.id);
+                                                                        useStore.getState().closeConfirm();
+                                                                    },
+                                                                    onCancel: () => useStore.getState().closeConfirm()
+                                                                });
+                                                            }}
+                                                            className={`p-1.5 rounded-full text-theme-text-muted hover:text-red-500 hover:bg-red-50 transition-all bg-white/60 backdrop-blur-sm shadow-sm border border-theme-text-muted/10 ${isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}
+                                                            title="Delete Paragraph"
+                                                        >
+                                                            <Trash2 size={16} />
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                handleShowSuggestions(node.id);
+                                                            }}
+                                                            className={`p-1.5 rounded-full text-theme-text-muted hover:text-theme-accent hover:bg-theme-accent/10 transition-all bg-white/60 backdrop-blur-sm shadow-sm border border-theme-text-muted/10 ${isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}
+                                                            title="Get AI Suggestions"
+                                                        >
+                                                            <Sparkles size={16} />
+                                                        </button>
+                                                    </div>
                                                 </div>
 
                                                 <div className="mt-2">
-                                                <CustomTextArea
-                                                    value={node.data?.content || ''}
-                                                    onChange={(e) => {
-                                                        setSuggestionTargetId(node.id);
-                                                        updateNodeData(node.id, { content: e.target.value });
-                                                    }}
-                                                    onEnter={() => handleAddParagraph(node, { scrollToBottom: false })}
-                                                    onEmptyBackspace={() => handleRemoveParagraph(node.id)}
-                                                    onFocus={() => {
-                                                        setSuggestionTargetId(node.id);
-                                                        setFocusedNodeId(node.id);
-                                                    }}
-                                                    spellCheck={false}
-                                                    overlayInteractive={!isActive}
-                                                    onOverlayClick={() => {
-                                                        setFocusedNodeId(node.id);
-                                                        setTimeout(() => {
-                                                            const textarea = paragraphRefs.current.get(node.id);
-                                                            if (textarea) {
-                                                                textarea.focus();
+                                                    <CustomTextArea
+                                                        value={node.data?.content || ''}
+                                                        onChange={(e) => {
+                                                            setSuggestionTargetId(node.id);
+                                                            updateNodeData(node.id, { content: e.target.value });
+                                                        }}
+                                                        onEnter={() => handleAddParagraph(node, { scrollToBottom: false })}
+                                                        onEmptyBackspace={() => handleRemoveParagraph(node.id)}
+                                                        onFocus={() => {
+                                                            setSuggestionTargetId(node.id);
+                                                            setFocusedNodeId(node.id);
+                                                        }}
+                                                        spellCheck={false}
+                                                        overlayInteractive={!isActive}
+                                                        onOverlayClick={() => {
+                                                            setFocusedNodeId(node.id);
+                                                            setTimeout(() => {
+                                                                const textarea = paragraphRefs.current.get(node.id);
+                                                                if (textarea) {
+                                                                    textarea.focus();
+                                                                }
+                                                            }, 0);
+                                                        }}
+                                                        textareaRef={(el) => {
+                                                            if (el) {
+                                                                paragraphRefs.current.set(node.id, el);
+                                                            } else {
+                                                                paragraphRefs.current.delete(node.id);
                                                             }
-                                                        }, 0);
-                                                    }}
-                                                    textareaRef={(el) => {
-                                                        if (el) {
-                                                            paragraphRefs.current.set(node.id, el);
-                                                        } else {
-                                                            paragraphRefs.current.delete(node.id);
-                                                        }
-                                                    }}
-                                                    placeholder={index === 0 ? "Start writing your chapter..." : ""}
-                                                    className="text-theme-text focus:ring-0 border-none! selection:bg-theme-accent/20"
-                                                    style={{
-                                                        fontWeight: 400,
-                                                        fontFamily: node.data?.font_family || defaultFontFamily,
-                                                        fontSize: `${node.data?.font_size || defaultFontSize}px`,
-                                                        lineHeight: '1.7',
-                                                        letterSpacing: '-0.01em'
-                                                    }}
-                                                    rows={1}
-                                                    autoResize
-                                                />
-                                            </div>
+                                                        }}
+                                                        placeholder={index === 0 ? "Start writing your chapter..." : ""}
+                                                        className="text-theme-text focus:ring-0 border-none! selection:bg-theme-accent/20"
+                                                        style={{
+                                                            fontWeight: 400,
+                                                            fontFamily: node.data?.font_family || defaultFontFamily,
+                                                            fontSize: `${node.data?.font_size || defaultFontSize}px`,
+                                                            lineHeight: '1.7',
+                                                            letterSpacing: '-0.01em'
+                                                        }}
+                                                        rows={1}
+                                                        autoResize
+                                                    />
+                                                </div>
                                             </div>
                                         </div>
 
@@ -603,31 +666,39 @@ const WritingPanel = () => {
                         className="shrink-0 h-full border-l border-theme-text-muted/10 bg-white/50 backdrop-blur-md flex flex-col overflow-hidden"
                     >
                         <div className="p-6">
-                    <div className="flex items-center gap-2 mb-2">
-                        <Sparkles size={18} className="text-theme-accent" />
-                        <h3 className="text-sm font-semibold text-theme-text">AI Writing Assistant</h3>
-                    </div>
-                    <p className="text-xs text-theme-text-muted mb-6">Suggestions are tailored to the active paragraph.</p>
+                            <div className="flex items-center gap-2 mb-2">
+                                <Sparkles size={18} className="text-theme-accent" />
+                                <h3 className="text-sm font-semibold text-theme-text">Story Canvas</h3>
+                            </div>
+                            <p className="text-xs text-theme-text-muted mb-4">Suggestions are tailored to the active paragraph.</p>
 
-                    <button
-                        onClick={() => {
-                            if (resolvedSuggestionNode) {
-                                handleShowSuggestions(resolvedSuggestionNode.id);
-                            } else {
-                                handleShowSuggestions();
-                            }
-                        }}
-                        disabled={!orderedChapterNodes.length || writingSuggestionsLoading}
-                        className="w-full flex items-center justify-center gap-2 rounded-xl bg-theme-accent px-4 py-3 text-sm font-medium text-white transition hover:bg-theme-accent/90 disabled:opacity-50 shadow-sm"
-                    >
-                        {writingSuggestionsLoading ? 'Thinking...' : 'Inspire Me'}
-                    </button>
-                    {resolvedSuggestionNode && (
-                        <p className="mt-3 text-[10px] uppercase tracking-wider text-center text-theme-text-muted/70">
-                            Target: {targetTypeMeta.label}
-                        </p>
-                    )}
-                </div>
+                            <div className="mb-6">
+                                <textarea
+                                    value={customPrompt}
+                                    onChange={(e) => setCustomPrompt(e.target.value)}
+                                    placeholder="Optional: Guide the AI (e.g. 'Make it suspenseful')"
+                                    className="w-full resize-none rounded-lg border border-theme-text-muted/20 bg-white/50 px-3 py-2 text-xs text-theme-text shadow-sm placeholder:text-theme-text-muted/50 focus:border-theme-accent focus:outline-none focus:ring-1 focus:ring-theme-accent transition-all"
+                                    rows={2}
+                                />
+                            </div>
+
+                            <button
+                                onClick={() => {
+                                    if (resolvedSuggestionNode) {
+                                        handleShowSuggestions(resolvedSuggestionNode.id);
+                                    } else if (currentChapterId && !blockCount) {
+                                        runChapterSuggestionFetch(currentChapterId);
+                                    } else {
+                                        handleShowSuggestions();
+                                    }
+                                }}
+                                disabled={(!orderedChapterNodes.length && !currentChapterId) || writingSuggestionsLoading}
+                                className="w-full flex items-center justify-center gap-2 rounded-xl bg-theme-accent px-4 py-3 text-sm font-medium text-white transition hover:bg-theme-accent/90 disabled:opacity-50 shadow-sm"
+                            >
+                                {writingSuggestionsLoading ? 'Thinking...' : 'Inspire Me'}
+                            </button>
+
+                        </div>
 
                         <div className="flex-1 overflow-y-auto px-6 pb-6">
                             <div className="flex items-center justify-between mb-4 pb-2 border-b border-theme-text-muted/10">
@@ -657,116 +728,102 @@ const WritingPanel = () => {
                                 </div>
                             </div>
 
-                        {resolvedSuggestionNode && (
-                            <div className="mb-6 p-3 rounded-lg bg-theme-accent/5 border border-theme-accent/10">
-                                <h4 className="text-[10px] uppercase tracking-wider font-semibold text-theme-accent mb-2 flex items-center gap-1">
-                                    <Sparkles size={12} /> Target Paragraph
-                                </h4>
-                                <p className="text-xs text-theme-text/80 italic line-clamp-4 leading-relaxed">
-                                    "{resolvedSuggestionNode.data?.content || 'Empty paragraph...'}"
-                                </p>
-                            </div>
-                        )}                        <div className="space-y-4">
-                            {writingSuggestionsLoading ? (
-                                <div className="animate-pulse flex space-x-4">
-                                    <div className="flex-1 space-y-3 py-1">
-                                        <div className="h-2 bg-theme-text-muted/20 rounded"></div>
-                                        <div className="h-2 bg-theme-text-muted/20 rounded w-5/6"></div>
-                                        <div className="h-2 bg-theme-text-muted/20 rounded w-4/6"></div>
-                                    </div>
+                            {resolvedSuggestionNode && (
+                                <div className="mb-6 p-3 rounded-lg bg-theme-accent/5 border border-theme-accent/10">
+                                    <h4 className="text-[10px] uppercase tracking-wider font-semibold text-theme-accent mb-2 flex items-center gap-1">
+                                        <Sparkles size={12} /> Target Paragraph
+                                    </h4>
+                                    <p className="text-xs text-theme-text/80 italic line-clamp-4 leading-relaxed">
+                                        "{resolvedSuggestionNode.data?.content || 'Empty paragraph...'}"
+                                    </p>
                                 </div>
-                            ) : writingSuggestions.length ? (
-                                writingSuggestions.map((suggestion, index) => (
-                                    <div
-                                        key={`suggestion-${index}`}
-                                        className="group p-3 rounded-lg bg-white border border-theme-text-muted/10 shadow-sm hover:border-theme-accent/30 transition-colors cursor-pointer"
-                                    >
-                                        <p className="text-sm leading-relaxed text-theme-text">
-                                            {suggestion}
-                                        </p>
-                                        <div className="mt-3 flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                                            <button
-                                                type="button"
-                                                className="px-3 py-1 text-[10px] font-semibold uppercase tracking-widest rounded-full border border-theme-text-muted/20 text-theme-text-muted hover:text-theme-accent hover:border-theme-accent/40 transition-colors"
-                                                onClick={() => {
-                                                    if (resolvedSuggestionNode) {
-                                                        updateNodeData(resolvedSuggestionNode.id, { content: suggestion });
-                                                        return;
-                                                    }
-                                                    if (lastDeletedInfo) {
-                                                        addNode(currentProjectId, {
-                                                            type: lastDeletedInfo.type || 'narration',
-                                                            position: lastDeletedInfo.position || { x: 0, y: 0 },
-                                                            width: lastDeletedInfo.width || 360,
-                                                            data: {
-                                                                label: 'New paragraph',
-                                                                content: suggestion,
-                                                                chapter_id: lastDeletedInfo.chapter_id || currentChapterId,
-                                                            }
-                                                        });
-                                                        setLastDeletedInfo(null);
-                                                    }
-                                                }}
-                                            >
-                                                Replace
-                                            </button>
-                                            <button
-                                                type="button"
-                                                className="px-3 py-1 text-[10px] font-semibold uppercase tracking-widest rounded-full border border-theme-text-muted/20 text-theme-text-muted hover:text-theme-accent hover:border-theme-accent/40 transition-colors"
-                                                onClick={() => {
-                                                    if (resolvedSuggestionNode) {
-                                                        updateNodeData(resolvedSuggestionNode.id, { content: `${resolvedSuggestionNode.data?.content || ''} ${suggestion}`.trim() });
-                                                        return;
-                                                    }
-                                                    if (lastDeletedInfo) {
-                                                        addNode(currentProjectId, {
-                                                            type: lastDeletedInfo.type || 'narration',
-                                                            position: lastDeletedInfo.position || { x: 0, y: 0 },
-                                                            width: lastDeletedInfo.width || 360,
-                                                            data: {
-                                                                label: 'New paragraph',
-                                                                content: suggestion,
-                                                                chapter_id: lastDeletedInfo.chapter_id || currentChapterId,
-                                                            }
-                                                        });
-                                                        setLastDeletedInfo(null);
-                                                    }
-                                                }}
-                                            >
-                                                Append
-                                            </button>
+                            )}                        <div className="space-y-4">
+                                {writingSuggestionsLoading ? (
+                                    <div className="animate-pulse flex space-x-4">
+                                        <div className="flex-1 space-y-3 py-1">
+                                            <div className="h-2 bg-theme-text-muted/20 rounded"></div>
+                                            <div className="h-2 bg-theme-text-muted/20 rounded w-5/6"></div>
+                                            <div className="h-2 bg-theme-text-muted/20 rounded w-4/6"></div>
                                         </div>
                                     </div>
-                                ))
-                            ) : (
-                                <p className="text-xs text-theme-text-muted italic text-center py-4">Hit "Inspire Me" to get ideas.</p>
-                            )}
-                        </div>
+                                ) : writingSuggestions.length ? (
+                                    writingSuggestions.map((suggestion, index) => (
+                                        <div
+                                            key={`suggestion-${index}`}
+                                            className="group p-3 rounded-lg bg-white border border-theme-text-muted/10 shadow-sm hover:border-theme-accent/30 transition-colors cursor-pointer"
+                                        >
+                                            <p className="text-sm leading-relaxed text-theme-text">
+                                                {suggestion}
+                                            </p>
+                                            <div className="mt-3 flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                                                <button
+                                                    type="button"
+                                                    className="px-3 py-1 text-[10px] font-semibold uppercase tracking-widest rounded-full border border-theme-text-muted/20 text-theme-text-muted hover:text-theme-accent hover:border-theme-accent/40 transition-colors"
+                                                    onClick={() => {
+                                                        if (resolvedSuggestionNode) {
+                                                            updateNodeData(resolvedSuggestionNode.id, { content: suggestion });
+                                                            return;
+                                                        }
 
-                        {/* context modal moved to global overlay */}
+                                                        addNode(currentProjectId, {
+                                                            type: lastDeletedInfo?.type || 'narration',
+                                                            position: lastDeletedInfo?.position || { x: 0, y: 0 },
+                                                            width: lastDeletedInfo?.width || 360,
+                                                            data: {
+                                                                label: 'New paragraph',
+                                                                content: suggestion,
+                                                                chapter_id: lastDeletedInfo?.chapter_id || currentChapterId,
+                                                            }
+                                                        });
+                                                        setLastDeletedInfo(null);
+                                                    }}
+                                                >
+                                                    {resolvedSuggestionNode ? 'Replace' : 'Add'}
+                                                </button>
+
+                                                {resolvedSuggestionNode && (
+                                                    <button
+                                                        type="button"
+                                                        className="px-3 py-1 text-[10px] font-semibold uppercase tracking-widest rounded-full border border-theme-text-muted/20 text-theme-text-muted hover:text-theme-accent hover:border-theme-accent/40 transition-colors"
+                                                        onClick={() => {
+                                                            updateNodeData(resolvedSuggestionNode.id, { content: `${resolvedSuggestionNode.data?.content || ''} ${suggestion}`.trim() });
+                                                        }}
+                                                    >
+                                                        Append
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </div>
+                                    ))
+                                ) : (
+                                    <p className="text-xs text-theme-text-muted italic text-center py-4">Hit "Inspire Me" to get ideas.</p>
+                                )}
+                            </div>
+
+                            {/* context modal moved to global overlay */}
                         </div>
                     </motion.aside>
                 )}
             </AnimatePresence>
 
-                        <AnimatePresence>
-                            {!writingSuggestionsLoading && showSuggestionContext && (
-                                <>
-                                    <motion.div
-                                        initial={{ opacity: 0 }}
-                                        animate={{ opacity: 1 }}
-                                        exit={{ opacity: 0 }}
-                                        onClick={() => setShowSuggestionContext(false)}
-                                        className="fixed inset-0 z-[200] bg-black/30 backdrop-blur-sm"
-                                    />
-                                    <motion.div
-                                        initial={{ opacity: 0, scale: 0.98, y: 20 }}
-                                        animate={{ opacity: 1, scale: 1, y: 0 }}
-                                        exit={{ opacity: 0, scale: 0.98, y: 20 }}
-                                        className="fixed left-1/2 top-1/2 z-[210] w-[min(760px,90vw)] max-h-[80vh] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-3xl bg-white/90 backdrop-blur-xl border border-theme-text-muted/10 shadow-[0_30px_70px_rgba(0,0,0,0.25)] p-6"
-                                    >
+            <AnimatePresence>
+                {!writingSuggestionsLoading && showSuggestionContext && (
+                    <>
+                        <motion.div
+                            initial={{ opacity: 0 }}
+                            animate={{ opacity: 1 }}
+                            exit={{ opacity: 0 }}
+                            onClick={() => setShowSuggestionContext(false)}
+                            className="fixed inset-0 z-[200] bg-black/30 backdrop-blur-sm"
+                        />
+                        <motion.div
+                            initial={{ opacity: 0, scale: 0.98, y: 20 }}
+                            animate={{ opacity: 1, scale: 1, y: 0 }}
+                            exit={{ opacity: 0, scale: 0.98, y: 20 }}
+                            className="fixed left-1/2 top-1/2 z-[210] w-[min(760px,90vw)] max-h-[80vh] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-3xl bg-white/90 backdrop-blur-xl border border-theme-text-muted/10 shadow-[0_30px_70px_rgba(0,0,0,0.25)] p-6"
+                        >
                             <div className="flex items-center justify-between mb-3">
-                                        <h4 className="text-xs uppercase tracking-wider font-semibold text-theme-text">Suggestion Context</h4>
+                                <h4 className="text-xs uppercase tracking-wider font-semibold text-theme-text">Suggestion Context</h4>
                                 <button
                                     onClick={() => setShowSuggestionContext(false)}
                                     className="text-theme-text-muted hover:text-theme-accent p-1 rounded-md hover:bg-theme-text-muted/10 transition-colors"
@@ -776,94 +833,99 @@ const WritingPanel = () => {
                             </div>
 
                             <div className="space-y-4">
-                                        {resolvedSuggestionNode && (
-                                            <div>
-                                                <h4 className="text-xs uppercase tracking-wider font-semibold text-theme-text-muted mb-2">Current Paragraph</h4>
-                                                <div className="bg-white/60 p-2 rounded border border-theme-text-muted/10">
-                                                    <p className="text-sm leading-relaxed text-theme-text-muted line-clamp-3">{resolvedSuggestionNode.data?.content || 'No content.'}</p>
-                                                </div>
-                                            </div>
-                                        )}
+                                {resolvedSuggestionNode && (
+                                    <div>
+                                        <h4 className="text-xs uppercase tracking-wider font-semibold text-theme-text-muted mb-2">Current Paragraph</h4>
+                                        <div className="bg-white/60 p-2 rounded border border-theme-text-muted/10">
+                                            <p className="text-sm leading-relaxed text-theme-text-muted line-clamp-3">{resolvedSuggestionNode.data?.content || 'No content.'}</p>
+                                        </div>
+                                    </div>
+                                )}
 
-                                        {writingSuggestionsContext?.recent_paragraphs?.length > 0 && (
-                                            <div>
-                                                <h4 className="text-xs uppercase tracking-wider font-semibold text-theme-text-muted mb-2">Recent Paragraphs</h4>
-                                                <ul className="space-y-2">
-                                                    {writingSuggestionsContext.recent_paragraphs.map((context, idx) => (
-                                                        <li key={`recent-${context.node_id || idx}`} className="bg-white/60 p-2 rounded border border-theme-text-muted/10">
-                                                            <p className="text-[11px] uppercase tracking-wider text-theme-text-muted mb-1">
-                                                                {context.chapter_title ? `${context.chapter_title} • Paragraf ${context.paragraph_index || '-'}` : `Paragraf ${context.paragraph_index || '-'}`}
-                                                            </p>
-                                                            <p className="text-sm leading-relaxed text-theme-text-muted line-clamp-2">{context.excerpt || 'No excerpt available.'}</p>
-                                                        </li>
-                                                    ))}
-                                                </ul>
-                                            </div>
-                                        )}
+                                {writingSuggestionsContext?.recent_paragraphs?.length > 0 && (
+                                    <div>
+                                        <h4 className="text-xs uppercase tracking-wider font-semibold text-theme-text-muted mb-2">Recent Paragraphs</h4>
+                                        <ul className="space-y-2">
+                                            {writingSuggestionsContext.recent_paragraphs.map((context, idx) => (
+                                                <li key={`recent-${context.node_id || idx}`} className="bg-white/60 p-2 rounded border border-theme-text-muted/10">
+                                                    <p className="text-[11px] uppercase tracking-wider text-theme-text-muted mb-1">
+                                                        {context.chapter_title ? `${context.chapter_title} • Paragraf ${context.paragraph_index || '-'}` : `Paragraf ${context.paragraph_index || '-'}`}
+                                                    </p>
+                                                    <p className="text-sm leading-relaxed text-theme-text-muted line-clamp-2">{context.excerpt || 'No excerpt available.'}</p>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    </div>
+                                )}
 
-                                        {writingSuggestionsContext?.rag_context?.length > 0 && (
-                                            <div>
-                                                <h4 className="text-xs uppercase tracking-wider font-semibold text-theme-text-muted mb-2">Related Paragraphs (RAG)</h4>
-                                                <ul className="space-y-2">
-                                                    {writingSuggestionsContext.rag_context.map((context, idx) => {
-                                                        const key = context.paragraph_id ?? `${context.source}-${idx}`;
-                                                        return (
-                                                            <li key={`context-${key}`} className="bg-white/60 p-2 rounded border border-theme-text-muted/10">
-                                                                <p className="text-xs font-medium text-theme-text mb-1 truncate">{context.source || 'Reference'}</p>
-                                                                <p className="text-sm leading-relaxed text-theme-text-muted line-clamp-2">{context.excerpt || 'No excerpt available.'}</p>
-                                                            </li>
-                                                        );
-                                                    })}
-                                                </ul>
-                                            </div>
-                                        )}
+                                {writingSuggestionsContext?.rag_context?.length > 0 && (
+                                    <div>
+                                        <h4 className="text-xs uppercase tracking-wider font-semibold text-theme-text-muted mb-2">Related Paragraphs (RAG)</h4>
+                                        <ul className="space-y-2">
+                                            {writingSuggestionsContext.rag_context.map((context, idx) => {
+                                                const key = context.paragraph_id ?? `${context.source}-${idx}`;
+                                                return (
+                                                    <li key={`context-${key}`} className="bg-white/60 p-2 rounded border border-theme-text-muted/10">
+                                                        <p className="text-xs font-medium text-theme-text mb-1 truncate">{context.source || 'Reference'}</p>
+                                                        <p className="text-sm leading-relaxed text-theme-text-muted line-clamp-2">{context.excerpt || 'No excerpt available.'}</p>
+                                                    </li>
+                                                );
+                                            })}
+                                        </ul>
+                                    </div>
+                                )}
 
-                                        {writingSuggestionsContext?.story_context?.length > 0 && (
-                                            <div>
-                                                <h4 className="text-xs uppercase tracking-wider font-semibold text-theme-text-muted mb-2">Related Story Paragraphs</h4>
-                                                <ul className="space-y-2">
-                                                    {writingSuggestionsContext.story_context.map((context, idx) => (
-                                                        <li key={`story-${context.node_id || idx}`} className="bg-white/60 p-2 rounded border border-theme-text-muted/10">
-                                                            <p className="text-[11px] uppercase tracking-wider text-theme-text-muted mb-1">
-                                                                {context.chapter_title ? `${context.chapter_title} • Paragraf ${context.paragraph_index || '-'}` : `Paragraf ${context.paragraph_index || '-'}`}
-                                                            </p>
-                                                            <p className="text-sm leading-relaxed text-theme-text-muted line-clamp-2">{context.excerpt || 'No excerpt available.'}</p>
-                                                        </li>
-                                                    ))}
-                                                </ul>
-                                            </div>
-                                        )}
+                                {writingSuggestionsContext?.story_context?.length > 0 && (
+                                    <div>
+                                        <h4 className="text-xs uppercase tracking-wider font-semibold text-theme-text-muted mb-2">Related Story Paragraphs</h4>
+                                        <ul className="space-y-2">
+                                            {writingSuggestionsContext.story_context.map((context, idx) => (
+                                                <li key={`story-${context.node_id || idx}`} className="bg-white/60 p-2 rounded border border-theme-text-muted/10">
+                                                    <p className="text-[11px] uppercase tracking-wider text-theme-text-muted mb-1">
+                                                        {context.chapter_title ? `${context.chapter_title} • Paragraf ${context.paragraph_index || '-'}` : `Paragraf ${context.paragraph_index || '-'}`}
+                                                    </p>
+                                                    <p className="text-sm leading-relaxed text-theme-text-muted line-clamp-2">{context.excerpt || 'No excerpt available.'}</p>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    </div>
+                                )}
 
-                                        {writingSuggestionsContext?.related_characters?.length > 0 && (
-                                            <div>
-                                                <h4 className="text-xs uppercase tracking-wider font-semibold text-theme-text-muted mb-2">Related Characters</h4>
-                                                <ul className="space-y-2">
-                                                    {writingSuggestionsContext.related_characters.map((entry, idx) => (
-                                                        <li key={`char-${idx}`} className="bg-white/60 p-2 rounded border border-theme-text-muted/10">
-                                                            <p className="text-sm leading-relaxed text-theme-text-muted">{entry}</p>
-                                                        </li>
-                                                    ))}
-                                                </ul>
-                                            </div>
-                                        )}
+                                {writingSuggestionsContext?.related_characters?.length > 0 && (
+                                    <div>
+                                        <h4 className="text-xs uppercase tracking-wider font-semibold text-theme-text-muted mb-2">Related Characters</h4>
+                                        <ul className="space-y-2">
+                                            {writingSuggestionsContext.related_characters.map((entry, idx) => (
+                                                <li key={`char-${idx}`} className="bg-white/60 p-2 rounded border border-theme-text-muted/10">
+                                                    <p className="text-sm leading-relaxed text-theme-text-muted">{entry}</p>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    </div>
+                                )}
 
-                                        {writingSuggestionsContext?.related_locations?.length > 0 && (
-                                            <div>
-                                                <h4 className="text-xs uppercase tracking-wider font-semibold text-theme-text-muted mb-2">Related Places</h4>
-                                                <ul className="space-y-2">
-                                                    {writingSuggestionsContext.related_locations.map((entry, idx) => (
-                                                        <li key={`loc-${idx}`} className="bg-white/60 p-2 rounded border border-theme-text-muted/10">
-                                                            <p className="text-sm leading-relaxed text-theme-text-muted">{entry}</p>
-                                                        </li>
-                                                    ))}
-                                                </ul>
-                                            </div>
-                                        )}
+                                {writingSuggestionsContext?.related_locations?.length > 0 && (
+                                    <div>
+                                        <h4 className="text-xs uppercase tracking-wider font-semibold text-theme-text-muted mb-2">Related Places</h4>
+                                        <ul className="space-y-2">
+                                            {writingSuggestionsContext.related_locations.map((entry, idx) => (
+                                                <li key={`loc-${idx}`} className="bg-white/60 p-2 rounded border border-theme-text-muted/10">
+                                                    <p className="text-sm leading-relaxed text-theme-text-muted">{entry}</p>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    </div>
+                                )}
                             </div>
                         </motion.div>
                     </>
                 )}
             </AnimatePresence>
+            <ProjectOnboardingModal
+                isOpen={showOnboarding}
+                onClose={() => setShowOnboarding(false)}
+                projectId={currentProjectId}
+            />
         </div >
     );
 };

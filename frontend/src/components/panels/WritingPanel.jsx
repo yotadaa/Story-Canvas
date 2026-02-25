@@ -370,7 +370,7 @@ const WritingPanel = () => {
                                                         }
                                                     }}
                                                     placeholder={index === 0 ? "Start writing your chapter..." : ""}
-                                                    className="text-[1.1rem] leading-[1.7] tracking-[-0.01em] text-theme-text focus:ring-0 border-none! selection:bg-theme-accent/20"
+                                                    className="text-theme-text focus:ring-0 border-none! selection:bg-theme-accent/20"
                                                     style={{
                                                         fontWeight: 400,
                                                         fontFamily: node.data?.font_family || defaultFontFamily,

@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, Clock, FolderOpen, Trash2, Edit2, AlertCircle, LayoutGrid, List, UserIcon, LogOut, Sliders } from 'lucide-react';
+import { Plus, Clock, FolderOpen, Trash2, Edit2, AlertCircle, LayoutGrid, List, UserIcon, LogOut, Sliders, Sparkles } from 'lucide-react';
 import api from '../api/axiosConfig';
 import useStore from '../store/useStore';
 import SettingsPanel from '../components/panels/SettingsPanel';
+import ProjectOnboardingModal from '../components/modals/ProjectOnboardingModal';
 
 const Dashboard = () => {
     const navigate = useNavigate();
@@ -13,6 +14,8 @@ const Dashboard = () => {
     const [viewMode, setViewMode] = useState(() => localStorage.getItem('projectListView') || 'grid');
     const [showProfileMenu, setShowProfileMenu] = useState(false);
     const [showGeneralSettings, setShowGeneralSettings] = useState(false);
+    const [showOnboarding, setShowOnboarding] = useState(false);
+    const [onboardingProjectId, setOnboardingProjectId] = useState(null);
     const { showConfirm, showPrompt, fetchUserProfile } = useStore();
 
     useEffect(() => {
@@ -45,8 +48,25 @@ const Dashboard = () => {
             });
             const currentList = Array.isArray(projects) ? projects : [];
             setProjects([...currentList, response.data]);
+            navigate(`/project/${response.data.id}/canvas`);
         } catch (error) {
             console.error('Failed to create project:', error);
+        }
+    };
+
+    const handleGenerateStarter = async () => {
+        try {
+            const newProjectTitle = `AI Project ${projects.length + 1}`;
+            const response = await api.post('/projects/', {
+                title: newProjectTitle,
+                description: 'A new AI-assisted story project.'
+            });
+            const currentList = Array.isArray(projects) ? projects : [];
+            setProjects([...currentList, response.data]);
+            setOnboardingProjectId(response.data.id);
+            setShowOnboarding(true);
+        } catch (error) {
+            console.error('Failed to create project for starter generator:', error);
         }
     };
 
@@ -114,7 +134,7 @@ const Dashboard = () => {
                     <div className="bg-theme-accent/90 p-1.5 rounded-lg text-white shadow-sm border border-white/20 backdrop-blur-sm">
                         <FolderOpen size={20} />
                     </div>
-                    <h1 className="text-xl font-bold text-theme-text tracking-tight drop-shadow-sm">Writing Assistant</h1>
+                    <h1 className="text-xl font-bold text-theme-text tracking-tight drop-shadow-sm">Story Canvas</h1>
                 </div>
                 <div className="relative">
                     <button
@@ -189,6 +209,15 @@ const Dashboard = () => {
                             </button>
                         </div>
                         <motion.button
+                            onClick={handleGenerateStarter}
+                            whileHover={{ scale: 1.02 }}
+                            whileTap={{ scale: 0.98 }}
+                            className="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-xl shadow-md shadow-indigo-500/20 transition-all text-sm font-medium flex items-center gap-2 group"
+                        >
+                            <Sparkles size={16} className="text-indigo-200 group-hover:text-white transition-colors" />
+                            Generate Starter
+                        </motion.button>
+                        <motion.button
                             onClick={handleNewProject}
                             whileHover={{ scale: 1.02 }}
                             whileTap={{ scale: 0.98 }}
@@ -203,9 +232,66 @@ const Dashboard = () => {
                 {loading ? (
                     <div className="flex justify-center items-center p-20 text-gray-400">Loading projects...</div>
                 ) : projects.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center p-20 text-gray-500 bg-white/40 backdrop-blur-xl border border-white/60 shadow-[0_8px_30px_rgb(0,0,0,0.04)] rounded-3xl theme-panel">
-                        <FolderOpen size={48} className="mb-4 text-gray-400" />
-                        <p className="font-medium">No projects yet. Start your writing journey!</p>
+                    <div className="flex flex-col items-center justify-center p-8 md:p-16 text-center max-w-3xl mx-auto">
+                        <div className="bg-white/60 backdrop-blur-xl border border-white/80 shadow-[0_8px_30px_rgb(0,0,0,0.06)] rounded-[2.5rem] p-8 md:p-12 w-full theme-panel">
+                            <motion.div
+                                initial={{ scale: 0.95, opacity: 0, y: 10 }}
+                                animate={{ scale: 1, opacity: 1, y: 0 }}
+                                transition={{ duration: 0.4, ease: "easeOut" }}
+                            >
+                                <div className="w-20 h-20 bg-theme-accent/10 rounded-[1.25rem] border border-theme-accent/20 flex items-center justify-center mx-auto mb-6 shadow-sm">
+                                    <FolderOpen size={36} className="text-theme-accent" />
+                                </div>
+                                <h3 className="text-3xl font-bold text-theme-text tracking-tight mb-4">Welcome to your Workspace</h3>
+                                <p className="text-theme-text-muted mb-10 leading-relaxed max-w-lg mx-auto">
+                                    It looks like you don't have any projects yet. Start your writing journey by creating a fresh canvas, or explore the sandbox to get familiar with the tools.
+                                </p>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                                    <button
+                                        onClick={handleNewProject}
+                                        className="group p-6 bg-white/50 border border-white/80 hover:border-theme-accent/50 rounded-3xl transition-all text-left flex flex-col justify-between h-40 hover:shadow-xl hover:shadow-theme-accent/5 hover:-translate-y-1"
+                                    >
+                                        <div className="flex justify-between items-start w-full">
+                                            <div className="p-3 bg-gray-100/80 border border-gray-200/60 rounded-xl text-gray-500 group-hover:bg-theme-accent/10 group-hover:text-theme-accent group-hover:border-theme-accent/20 transition-all duration-300 group-hover:scale-110">
+                                                <Plus size={22} />
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <h4 className="text-lg font-bold text-theme-text mb-1 tracking-tight">Create Project</h4>
+                                            <p className="text-sm text-theme-text-muted font-medium">Start fresh with a blank canvas</p>
+                                        </div>
+                                    </button>
+
+                                    <button
+                                        onClick={async () => {
+                                            try {
+                                                const response = await api.post('/projects/', {
+                                                    title: 'Sandbox: Writing Assistant',
+                                                    description: 'A sandbox project to experiment with features.'
+                                                });
+                                                setProjects(Array.isArray(projects) ? [...projects, response.data] : [response.data]);
+                                                navigate(`/project/${response.data.id}/canvas`);
+                                            } catch (err) {
+                                                console.error(err);
+                                            }
+                                        }}
+                                        className="group p-6 bg-gradient-to-br from-theme-accent/10 to-transparent border border-theme-accent/20 hover:border-theme-accent/50 rounded-3xl transition-all text-left flex flex-col justify-between h-40 hover:shadow-xl hover:shadow-theme-accent/10 hover:-translate-y-1 relative overflow-hidden"
+                                    >
+                                        <div className="absolute top-0 right-0 w-32 h-32 bg-theme-accent/5 rounded-full blur-2xl transform translate-x-10 -translate-y-10 group-hover:scale-150 transition-transform duration-700"></div>
+                                        <div className="flex justify-between items-start w-full relative z-10">
+                                            <div className="p-3 bg-theme-accent border border-theme-accent/20 shadow-md shadow-theme-accent/20 rounded-xl text-white transition-transform duration-300 group-hover:scale-110">
+                                                <LayoutGrid size={22} />
+                                            </div>
+                                        </div>
+                                        <div className="relative z-10">
+                                            <h4 className="text-lg font-bold text-theme-text mb-1 tracking-tight">Explore Sandbox</h4>
+                                            <p className="text-sm text-theme-text-muted font-medium">Experiment with a safe workspace</p>
+                                        </div>
+                                    </button>
+                                </div>
+                            </motion.div>
+                        </div>
                     </div>
                 ) : (
                     <>
@@ -340,6 +426,17 @@ const Dashboard = () => {
                     </div>
                 )}
             </AnimatePresence>
+
+            <ProjectOnboardingModal
+                isOpen={showOnboarding}
+                onClose={() => {
+                    setShowOnboarding(false);
+                    if (onboardingProjectId) {
+                        navigate(`/project/${onboardingProjectId}/canvas`);
+                    }
+                }}
+                projectId={onboardingProjectId}
+            />
         </motion.div>
     );
 };

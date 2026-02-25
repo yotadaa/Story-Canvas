@@ -1,14 +1,95 @@
 import os
-from openai import OpenAI
-from typing import List
+import re
+from typing import List, Dict, Any, Optional
 
-# Initialize OpenAI. It will use OPENAI_API_KEY from environment or default to 'dummy_key'
-client = OpenAI(api_key=os.getenv("OPENAI_API_KEY", "dummy_key"))
+from openai import OpenAI
+
+API_KEY = os.getenv("OPENAI_API_KEY") or os.getenv("OPENAI_API")
+SUGGEST_MODEL = os.getenv("OPENAI_SUGGEST_MODEL", "gpt-3.5-turbo")
+client = OpenAI(api_key=API_KEY) if API_KEY else None
+
+TOKEN_PATTERN = re.compile(r"\b[\w']+\b", re.UNICODE)
+FALLBACK_SUGGESTIONS = [
+    "Suddenly, a loud crash echoed from the hallway.",
+    "He realized he had left the letter on the counter.",
+    "A stranger approached them with a stern look.",
+]
+MAX_PARAGRAPH_LOOKBACK = 200
+MAX_PARAGRAPH_EXCERPT = 220
+
+
+def _tokenize(text: str) -> List[str]:
+    if not text:
+        return []
+    return TOKEN_PATTERN.findall(text.lower())
+
+
+def _similarity_score(base_set: set[str], text: str) -> int:
+    if not base_set or not text:
+        return 0
+    words = set(_tokenize(text))
+    return sum(1 for word in words if word in base_set)
+
+
+def _format_excerpt(text: str, limit: int = MAX_PARAGRAPH_EXCERPT) -> str:
+    cleaned = " ".join(text.split())
+    if len(cleaned) <= limit:
+        return cleaned
+    truncated = cleaned[:limit].rstrip()
+    if " " in truncated:
+        truncated = truncated.rsplit(" ", 1)[0]
+    return f"{truncated}…"
+
+
+def _parse_numbered_response(text: str) -> List[str]:
+    lines = []
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped:
+            continue
+        match = re.match(r"^\d+[\.\)]\s*(.+)", stripped)
+        if match:
+            lines.append(match.group(1).strip())
+    if not lines:
+        fallback = [line.strip() for line in text.splitlines() if line.strip()]
+        return fallback[:3]
+    return lines[:3]
+
+
+def _build_suggestion_prompt(
+    context: str,
+    rag_paragraphs: List[Dict[str, Any]],
+    characters: List[str],
+    locations: List[str],
+) -> str:
+    sections: List[str] = []
+    if context:
+        sections.append(f"Story context:\n{context.strip()}")
+
+    if rag_paragraphs:
+        formatted = []
+        for idx, paragraph in enumerate(rag_paragraphs, start=1):
+            source = paragraph.get("source") or "Reference"
+            score = paragraph.get("score", 0)
+            excerpt = paragraph.get("excerpt", "")
+            formatted.append(f"{idx}. [{source} | score {score:.0f}] {excerpt}")
+        sections.append("Relevant passages:\n" + "\n".join(formatted))
+
+    if characters:
+        sections.append("Characters:\n" + "\n".join(f"- {entry}" for entry in characters))
+
+    if locations:
+        sections.append("Locations:\n" + "\n".join(f"- {entry}" for entry in locations))
+
+    sections.append(
+        "Instructions: Provide 3 fresh story continuation ideas. Make each idea no longer than two sentences, keep them distinct, and format them as a numbered list (1., 2., 3.)."
+    )
+
+    return "\n\n".join(sections)
 
 
 def enhance_text(text: str, context: str = "") -> str:
-    # If no key is provided, we return a mock to not break the app for users without a key
-    if client.api_key == "dummy_key":
+    if not client:
         return f"✨ [Mock Enhanced]: {text}"
 
     prompt = f"""You are a creative writing assistant. Enhance the following text. Make it more descriptive, fix any grammar issues, and improve the flow.
@@ -29,53 +110,125 @@ Text to enhance:
         return f"✨ [Error/Mock] {text}"
 
 
-def suggest_next(context: str) -> List[str]:
-    if client.api_key == "dummy_key":
-        return [
-            "Suddenly, a loud crash echoed from the hallway.",
-            "He realized he had left the letter on the counter.",
-            "A stranger approached them with a stern look.",
-        ]
+def suggest_next(
+    context: str,
+    rag_paragraphs: Optional[List[Dict[str, Any]]] = None,
+    characters: Optional[List[str]] = None,
+    locations: Optional[List[str]] = None,
+) -> List[str]:
+    if not client:
+        return FALLBACK_SUGGESTIONS
 
-    prompt = f"""You are a creative writing assistant. Based on the story context provided, suggest 3 distinct, interesting options for what could happen next in the story. Keep each option under 2 sentences.
+    rag_paragraphs = rag_paragraphs or []
+    characters = characters or []
+    locations = locations or []
 
-Context:
-{context}
+    prompt = _build_suggestion_prompt(context, rag_paragraphs, characters, locations)
 
-Format your response exactly as a numbered list (1., 2., 3.)."""
     try:
         response = client.chat.completions.create(
-            model="gpt-4o-mini",
+            model=SUGGEST_MODEL,
             messages=[{"role": "user", "content": prompt}],
-            temperature=0.8,
-            max_tokens=200,
+            temperature=0.75,
+            max_tokens=220,
         )
         content = response.choices[0].message.content.strip()
-        # Parse numbered list
-        options = []
-        for line in content.split("\n"):
-            line = line.strip()
-            if line and line[0].isdigit() and (line[1] == "." or line[1] == ")"):
-                options.append(line[2:].strip())
-
-        # Fallback if parsing fails
-        if not options:
-            options = [content]
-
-        return options[:3]
+        parsed = _parse_numbered_response(content)
+        return parsed or [content]
     except Exception as e:
         print(f"LLM Error: {e}")
-        return [
-            "Suddenly, a loud crash echoed from the hallway.",
-            "He realized he had left the letter on the counter.",
-            "A stranger approached them with a stern look.",
-        ]
+        return FALLBACK_SUGGESTIONS
+
+
+def fetch_related_paragraphs(project_id: int, base_text: str, db, limit: int = 5) -> List[Dict[str, Any]]:
+    if not base_text:
+        return []
+    base_set = set(_tokenize(base_text))
+    if not base_set:
+        return []
+
+    from ..databases import models
+
+    rows = (
+        db.query(models.FileParagraph, models.ProjectFile)
+        .join(models.ProjectFile, models.FileParagraph.file)
+        .filter(
+            models.ProjectFile.project_id == project_id,
+            models.FileParagraph.paragraph_text.isnot(None),
+        )
+        .order_by(models.FileParagraph.created_at.desc())
+        .limit(MAX_PARAGRAPH_LOOKBACK)
+    ).all()
+
+    scored = []
+    for paragraph, project_file in rows:
+        score = _similarity_score(base_set, paragraph.paragraph_text)
+        if score <= 0:
+            continue
+        scored.append(
+            {
+                "paragraph_id": paragraph.id,
+                "source": project_file.name,
+                "excerpt": _format_excerpt(paragraph.paragraph_text),
+                "score": float(score),
+            }
+        )
+
+    scored.sort(key=lambda item: item["score"], reverse=True)
+    return scored[:limit]
+
+
+def gather_characters_summary(project_id: int, db, limit: int = 4) -> List[str]:
+    from ..databases import models
+
+    characters = (
+        db.query(models.Character)
+        .filter(models.Character.project_id == project_id)
+        .order_by(models.Character.id.desc())
+        .limit(limit)
+        .all()
+    )
+
+    summaries = []
+    for char in characters:
+        description = char.description or ""
+        metadata = char.personality_json if isinstance(char.personality_json, dict) else {}
+        extras = []
+        if metadata.get("role"):
+            extras.append(f"role: {metadata.get('role')}")
+        if metadata.get("goals"):
+            extras.append(f"goals: {metadata.get('goals')}")
+        if metadata.get("relation"):
+            extras.append(f"relation: {metadata.get('relation')}")
+
+        extra_content = f" ({', '.join(extras)})" if extras else ""
+        label = description or metadata.get("personality") or "No description yet."
+        summaries.append(f"{char.name} — {label}{extra_content}")
+
+    return summaries
+
+
+def gather_locations_summary(project_id: int, db, limit: int = 4) -> List[str]:
+    from ..databases import models
+
+    locations = (
+        db.query(models.Location)
+        .filter(models.Location.project_id == project_id)
+        .order_by(models.Location.id.desc())
+        .limit(limit)
+        .all()
+    )
+
+    summaries = []
+    for place in locations:
+        descriptor = place.description or place.importance or place.climate or "No details yet."
+        summaries.append(f"{place.name} — {descriptor}")
+    return summaries
 
 
 def build_story_context(node_id: int, db) -> str:
     from ..databases.models import StoryNode, StoryEdge
 
-    # Simple algorithm: Trace backwards from the current node to its ancestors up to 5 levels
     path_texts = []
     current_node_id = node_id
 
@@ -88,7 +241,6 @@ def build_story_context(node_id: int, db) -> str:
         if text:
             path_texts.insert(0, text)
 
-        # Find exactly one incoming edge to follow backward
         edge = (
             db.query(StoryEdge).filter(StoryEdge.to_node_id == current_node_id).first()
         )

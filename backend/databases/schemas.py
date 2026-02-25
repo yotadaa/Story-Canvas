@@ -1,5 +1,5 @@
 from pydantic import BaseModel, EmailStr
-from typing import Optional, Dict, Any
+from typing import Optional, Dict, Any, List
 
 
 class UserCreate(BaseModel):
@@ -249,10 +249,21 @@ class LocationResponse(BaseModel):
         from_attributes = True
 
 
+class RAGParagraphPreview(BaseModel):
+    paragraph_id: int
+    source: Optional[str] = None
+    excerpt: str
+    score: float
+
+    class Config:
+        from_attributes = True
+
+
 class AIEnhanceResponse(BaseModel):
     original: str
     enhanced: str
 
 
 class AISuggestResponse(BaseModel):
-    options: list[str]
+    options: List[str]
+    rag_context: Optional[List[RAGParagraphPreview]] = None

@@ -6,7 +6,14 @@ from ..databases.database import get_db
 from ..databases import models, schemas
 from ..auth import get_current_user
 from .projects import verify_project_ownership
-from ..services.ai import enhance_text, suggest_next, build_story_context
+from ..services.ai import (
+    enhance_text,
+    suggest_next,
+    build_story_context,
+    fetch_related_paragraphs,
+    gather_characters_summary,
+    gather_locations_summary,
+)
 
 router = APIRouter(prefix="/ai", tags=["AI Integration"])
 
@@ -39,9 +46,28 @@ def suggest_node(
     if not node:
         raise HTTPException(status_code=404, detail="Node not found")
 
-    verify_project_ownership(node.project_id, current_user, db)
+    project = verify_project_ownership(node.project_id, current_user, db)
 
     context = build_story_context(node_id, db)
-    options = suggest_next(context)
+    rag_paragraphs = fetch_related_paragraphs(project.id, context, db)
+    characters = gather_characters_summary(project.id, db)
+    locations = gather_locations_summary(project.id, db)
 
-    return {"options": options}
+    options = suggest_next(
+        context=context,
+        rag_paragraphs=rag_paragraphs,
+        characters=characters,
+        locations=locations,
+    )
+
+    suggestion_record = models.AISuggestion(
+        node_id=node.id,
+        mode=models.AISuggestionMode.next,
+        prompt=context,
+        rag_paragraph_ids=[p["paragraph_id"] for p in rag_paragraphs],
+        result="\n".join(options),
+    )
+    db.add(suggestion_record)
+    db.commit()
+
+    return {"options": options, "rag_context": rag_paragraphs}

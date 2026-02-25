@@ -10,6 +10,7 @@ import ChaptersPanel from '../components/panels/ChaptersPanel';
 import AISuggestionModal from '../components/modals/AISuggestionModal';
 import BubbleSettingsModal from '../components/modals/BubbleSettingsModal';
 import SettingsPanel from '../components/panels/SettingsPanel';
+import WritingPanel from '../components/panels/WritingPanel';
 import useStore from '../store/useStore';
 import { PROJECT_TAB_IDS } from '../utils/projectTabs';
 import { ChevronLeft, Download, Share2, UserIcon, LogOut, Sliders } from 'lucide-react';
@@ -17,7 +18,7 @@ import { ChevronLeft, Download, Share2, UserIcon, LogOut, Sliders } from 'lucide
 const ProjectWorkspace = () => {
     const { projectId, tab } = useParams();
     const navigate = useNavigate();
-    const { fetchProjectData, activeTab, setActiveTab, logout } = useStore();
+    const { fetchProjectData, activeTab, setActiveTab, logout, project } = useStore();
     const [showProfileMenu, setShowProfileMenu] = useState(false);
     const [isHeaderHidden, setIsHeaderHidden] = useState(false);
 
@@ -40,6 +41,9 @@ const ProjectWorkspace = () => {
             setActiveTab(nextTab);
         }
     }, [activeTab, navigate, projectId, setActiveTab, tab]);
+
+    const projectTitle = project?.title?.trim() || (projectId ? `Project #${projectId}` : 'Project');
+    const projectSubtitle = project?.description || 'Auto-saved just now';
 
     const pageTransition = {
         initial: { opacity: 0, scale: 0.98 },
@@ -70,9 +74,9 @@ const ProjectWorkspace = () => {
                             </Link>
                             <div>
                                 <h1 className="text-lg font-bold text-theme-text tracking-tight leading-none">
-                                    Project #{projectId}
+                                    {projectTitle}
                                 </h1>
-                                <span className="text-[10px] text-theme-text-muted font-medium tracking-wide">Auto-saved just now</span>
+                                <span className="text-[10px] text-theme-text-muted font-medium tracking-wide">{projectSubtitle}</span>
                             </div>
                         </div>
 
@@ -246,6 +250,12 @@ const ProjectWorkspace = () => {
                         <ReactFlowProvider>
                             <Canvas />
                         </ReactFlowProvider>
+                    )}
+
+                    {activeTab === 'writing' && (
+                        <div className="h-full overflow-hidden bg-white/40">
+                            <WritingPanel />
+                        </div>
                     )}
 
                     {activeTab === 'chapters' && (

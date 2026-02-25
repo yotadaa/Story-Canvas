@@ -83,6 +83,9 @@ const useStore = create((set, get) => ({
     aiMode: null, // 'enhance' or 'suggest'
     aiResults: null,
     aiLoading: false,
+    writingSuggestions: [],
+    writingSuggestionsContext: [],
+    writingSuggestionsLoading: false,
     currentProjectId: null,
     currentChapterId: null,
     activeTab: 'canvas',
@@ -257,6 +260,28 @@ const useStore = create((set, get) => ({
         }
         get().closeAIModal();
     },
+
+    fetchWritingSuggestions: async (nodeId) => {
+        if (!nodeId) return;
+        set({ writingSuggestionsLoading: true });
+        try {
+            const res = await api.post(`/ai/suggest/${nodeId}`);
+            set({
+                writingSuggestions: Array.isArray(res.data?.options) ? res.data.options : [],
+                writingSuggestionsContext: Array.isArray(res.data?.rag_context) ? res.data.rag_context : []
+            });
+        } catch (error) {
+            console.error('Error fetching writing suggestions:', error);
+            set({
+                writingSuggestions: ["✨ [Error] Unable to fetch suggestions right now."],
+                writingSuggestionsContext: []
+            });
+        } finally {
+            set({ writingSuggestionsLoading: false });
+        }
+    },
+
+    clearWritingSuggestions: () => set({ writingSuggestions: [], writingSuggestionsContext: [] }),
 
     openBubbleSettings: (nodeId) => set({ bubbleSettingsOpen: true, activeBubbleId: nodeId }),
     closeBubbleSettings: () => set({ bubbleSettingsOpen: false, activeBubbleId: null }),

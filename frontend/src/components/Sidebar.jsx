@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
     LayoutDashboard,
+    Edit3,
     BookOpen,
     Users,
     MapPin,
@@ -21,6 +22,7 @@ const Sidebar = () => {
 
     const navItems = [
         { id: 'canvas', label: 'Story Canvas', icon: LayoutDashboard },
+        { id: 'writing', label: 'Writing', icon: Edit3 },
         { id: 'chapters', label: 'Chapters', icon: BookOpen },
         { id: 'characters', label: 'Characters', icon: Users },
         { id: 'locations', label: 'Locations', icon: MapPin },

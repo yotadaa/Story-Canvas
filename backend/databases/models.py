@@ -13,6 +13,7 @@ from sqlalchemy import (
     Boolean,
 )
 from sqlalchemy.orm import relationship
+from pgvector.sqlalchemy import Vector
 from sqlalchemy.sql import func
 from .database import Base
 
@@ -140,6 +141,7 @@ class StoryNode(Base):
     color = Column(String, nullable=True)
     font_size = Column(Integer, nullable=True)
     font_family = Column(String, nullable=True)
+    embedding_vector = Column(Vector(1536), nullable=True)
     metadata_json = Column(JSON, nullable=True)  # Tone, POVs, tags
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
@@ -253,7 +255,7 @@ class FileParagraph(Base):
     paragraph_index = Column(Integer, default=0)
     paragraph_text = Column(Text)
     token_count = Column(Integer, default=0)
-    embedding_vector = Column(JSON, nullable=True)  # JSON for vector in MVP
+    embedding_vector = Column(Vector(1536), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     file = relationship("ProjectFile", back_populates="paragraphs")

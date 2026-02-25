@@ -83,6 +83,20 @@ def _get_embedding(text: str) -> Optional[List[float]]:
         return None
 
 
+def _get_embeddings(texts: List[str]) -> List[Optional[List[float]]]:
+    if not client or not texts:
+        return [None for _ in texts]
+    try:
+        response = client.embeddings.create(model=EMBED_MODEL, input=texts)
+        embeddings = [item.embedding for item in response.data]
+        if len(embeddings) != len(texts):
+            return [None for _ in texts]
+        return embeddings
+    except Exception as e:
+        print(f"Embedding Batch Error: {e}")
+        return [None for _ in texts]
+
+
 def _build_suggestion_prompt(
     context: str,
     recent_paragraphs: List[Dict[str, Any]],
@@ -289,16 +303,35 @@ def fetch_related_story_paragraphs(
             )
             chapter_nodes_map[chap_id] = chap_nodes
 
-    base_emb = _get_embedding(base_text)
+    base_emb = list(node.embedding_vector) if node.embedding_vector is not None else _get_embedding(base_text)
+    if base_emb and node.embedding_vector is None:
+        node.embedding_vector = base_emb
+        db.add(node)
     base_set = set(_tokenize(base_text))
+    missing_items = []
+    missing_texts = []
+    for item in candidates:
+        text = item.content or item.title or ""
+        if not text:
+            continue
+        if item.embedding_vector is None and base_emb is not None:
+            missing_items.append(item)
+            missing_texts.append(text)
+
+    if missing_items:
+        batch_embeddings = _get_embeddings(missing_texts)
+        for item, emb in zip(missing_items, batch_embeddings):
+            if emb:
+                item.embedding_vector = emb
+                db.add(item)
+
     scored = []
     for item in candidates:
         text = item.content or item.title or ""
         if not text:
             continue
-        if base_emb is not None:
-            emb = _get_embedding(text)
-            score = _cosine_similarity(base_emb, emb) if emb else 0.0
+        if base_emb is not None and item.embedding_vector is not None:
+            score = _cosine_similarity(base_emb, list(item.embedding_vector))
         else:
             score = float(_similarity_score(base_set, text))
         if score <= 0:
@@ -317,6 +350,9 @@ def fetch_related_story_paragraphs(
                 "paragraph_index": paragraph_index,
             }
         )
+
+    if missing_items or (node.embedding_vector is None and base_emb is not None):
+        db.commit()
 
     scored.sort(key=lambda item: item["score"], reverse=True)
     return scored[:limit]

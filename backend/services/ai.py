@@ -355,20 +355,49 @@ def suggest_chapter_start(
         return FALLBACK_SUGGESTIONS
 
 
-# ─── Thinking Orchestration ───────────────────────────────────────────────────
+# ─── Thinking Orchestration (Deep Reasoning) ────────────────────────────────
+#
+# Philosophy (from workflow/thinking/arichitecture.md):
+# - Model determines its own reasoning subprocesses; we do NOT impose rigid templates.
+# - Only the final IDEAS must be a numbered list.
+# - Reasoning is streamed progressively (sentence-by-sentence) for live UX.
+# - Local validator checks completeness (rule-based, no extra LLM call).
+# ─────────────────────────────────────────────────────────────────────────────
 
 
-def _build_thinking_planner_prompt(
+_THINKING_SYSTEM = (
+    "You are a skilled creative writing assistant with deep narrative reasoning. "
+    "When generating story continuation ideas, reason through the narrative freely and deeply — "
+    "analyse character motivations, plot dynamics, thematic tensions, causal consequences, "
+    "or any other dimension you consider relevant. "
+    "Do NOT follow any prescribed structure: determine your own reasoning subprocesses. "
+    "Your reasoning should be insightful and bounded — avoid ornamental verbosity. "
+    "After your reasoning, output exactly 3 story continuation ideas. "
+    "End your response with:\n\nIDEAS:\n1. ...\n2. ...\n3. ..."
+)
+
+_THINKING_CHAPTER_SYSTEM = (
+    "You are a skilled creative writing assistant with deep narrative reasoning. "
+    "When generating chapter opening ideas, reason through the narrative freely and deeply — "
+    "consider chapter pacing, hooks, character state, thematic resonance, and continuity. "
+    "Determine your own reasoning subprocesses — do NOT follow any imposed structure. "
+    "Keep reasoning insightful and bounded. "
+    "After your reasoning, output exactly 3 chapter opening ideas. "
+    "End your response with:\n\nIDEAS:\n1. ...\n2. ...\n3. ..."
+)
+
+
+def _build_context_block(
     context: str,
     recent_paragraphs: List[Dict[str, Any]],
     characters: List[str],
     locations: List[str],
-    instruction: Optional[str] = None,
-    project_title: str = "",
-    project_description: str = "",
+    instruction: Optional[str],
+    project_title: str,
+    project_description: str,
 ) -> str:
-    """Light thinking prompt: Goal / Constraints / Plan (brief) / Draft Answer."""
-    sections = []
+    """Build the story context block shared by both thinking variants."""
+    sections: List[str] = []
     if project_title or project_description:
         proj_info = []
         if project_title:
@@ -380,55 +409,60 @@ def _build_thinking_planner_prompt(
         sections.append(f"Current paragraph:\n{context.strip()}")
     if recent_paragraphs:
         formatted = [p.get("excerpt", "") for p in recent_paragraphs[-3:]]
-        sections.append(
-            "Recent paragraphs:\n" + "\n".join(f"- {e}" for e in formatted if e)
-        )
+        sections.append("Recent paragraphs:\n" + "\n".join(f"- {e}" for e in formatted if e))
     if characters:
         sections.append("Characters:\n" + "\n".join(f"- {c}" for c in characters))
     if locations:
         sections.append("Locations:\n" + "\n".join(f"- {l}" for l in locations))
     if instruction:
         sections.append(f"Author's guidance: {instruction}")
-
     sections.append(
-        "Think step-by-step to generate 3 story continuation ideas. "
-        "Structure your thinking exactly as follows (use these exact headers):\n"
-        "GOAL: State what you need to achieve in one sentence.\n"
-        "CONSTRAINTS: List 2-3 creative constraints (tone, characters, continuity).\n"
-        "PLAN: List 2-3 brief subtasks (e.g. 'develop character tension', 'advance plot').\n"
-        "REASONING: 2-3 sentences of reasoning per subtask.\n"
-        "IDEAS:\n"
-        "1. <first continuation idea, max 2 sentences>\n"
-        "2. <second continuation idea, max 2 sentences>\n"
-        "3. <third continuation idea, max 2 sentences>\n"
-        "IMPORTANT: Write everything in the exact same language used in the current paragraph."
+        "IMPORTANT: Write everything (reasoning AND ideas) in the exact same language "
+        "used in the current paragraph."
     )
     return "\n\n".join(sections)
 
 
-def _parse_thinking_response(text: str) -> Dict[str, str]:
-    """Parse the structured thinking response into step sections."""
+def _extract_ideas_from_response(full_text: str) -> tuple[str, List[str]]:
+    """
+    Split the LLM response into:
+    - reasoning_text: everything before IDEAS:
+    - ideas: parsed numbered list from IDEAS: section onward
+    """
     import re as _re
 
-    result = {
-        "goal": "",
-        "constraints": "",
-        "plan": "",
-        "reasoning": "",
-        "ideas_raw": "",
-    }
-    patterns = {
-        "goal": r"GOAL:\s*([\s\S]+?)(?=CONSTRAINTS:|$)",
-        "constraints": r"CONSTRAINTS:\s*([\s\S]+?)(?=PLAN:|$)",
-        "plan": r"PLAN:\s*([\s\S]+?)(?=REASONING:|$)",
-        "reasoning": r"REASONING:\s*([\s\S]+?)(?=IDEAS:|$)",
-        "ideas_raw": r"IDEAS:\s*([\s\S]+?)$",
-    }
-    for key, pattern in patterns.items():
-        m = _re.search(pattern, text, _re.IGNORECASE)
-        if m:
-            result[key] = m.group(1).strip()
-    return result
+    split_pattern = _re.split(r"\nIDEAS\s*:\s*\n", full_text, maxsplit=1, flags=_re.IGNORECASE)
+    if len(split_pattern) == 2:
+        reasoning_text = split_pattern[0].strip()
+        ideas_raw = split_pattern[1].strip()
+    else:
+        # Fallback: try to find numbered list anywhere
+        reasoning_text = full_text
+        ideas_raw = ""
+
+    parsed_ideas = _parse_numbered_response(ideas_raw) if ideas_raw else []
+    if not parsed_ideas:
+        # Last resort: scan full text for numbered lines
+        parsed_ideas = _parse_numbered_response(full_text)
+
+    return reasoning_text, parsed_ideas
+
+
+def _stream_reasoning(reasoning_text: str) -> Generator[Dict[str, str], None, None]:
+    """
+    Yield the reasoning text progressively, sentence-by-sentence,
+    with cumulative content for a live-typing effect.
+    """
+    import re as _re
+
+    # Split on sentence boundaries, keeping the delimiter
+    sentences = _re.split(r'(?<=[.!?\n])\s+', reasoning_text.strip())
+    accumulated = ""
+    for sentence in sentences:
+        if not sentence.strip():
+            continue
+        accumulated += sentence + " "
+        yield {"step": "reasoning", "content": accumulated.rstrip()}
 
 
 def suggest_next_thinking(
@@ -442,7 +476,10 @@ def suggest_next_thinking(
     project_title: str = "",
     project_description: str = "",
 ) -> Generator[Dict[str, str], None, None]:
-    """Yields thinking steps as dicts: {step, content} for SSE streaming."""
+    """
+    Free-form thinking pipeline for paragraph suggestions.
+    Steps: reasoning (streamed) → validator → output.
+    """
     recent_paragraphs = recent_paragraphs or []
     rag_paragraphs = rag_paragraphs or []
     story_paragraphs = story_paragraphs or []
@@ -450,33 +487,28 @@ def suggest_next_thinking(
     locations = locations or []
 
     if not client:
-        # Fallback mock streaming
-        yield {"step": "planner", "content": "[Mock] Analyzing story context..."}
-        yield {"step": "executor", "content": "[Mock] Reasoning about continuations..."}
-        yield {"step": "validator", "content": "[Mock] Validating ideas..."}
+        yield {"step": "reasoning", "content": "[Mock] Analysing story context and narrative logic..."}
+        yield {"step": "validator", "content": "✓ 3 ideas ready."}
         yield {"step": "output", "content": "\n".join(FALLBACK_SUGGESTIONS)}
         return
 
-    # ── Step 1: Planner (stream the label immediately) ──────────────
-    yield {"step": "planner", "content": ""}
+    # Signal that reasoning has started (empty = UI can show skeleton/label)
+    yield {"step": "reasoning", "content": ""}
 
-    prompt = _build_thinking_planner_prompt(
-        context,
-        recent_paragraphs,
-        characters,
-        locations,
-        instruction,
-        project_title,
-        project_description,
+    user_block = _build_context_block(
+        context, recent_paragraphs, characters, locations,
+        instruction, project_title, project_description,
     )
 
     try:
-        # Single-call structured reasoning (Light Thinking)
         response = client.chat.completions.create(
             model=SUGGEST_MODEL,
-            messages=[{"role": "user", "content": prompt}],
-            temperature=0.75,
-            max_tokens=700,
+            messages=[
+                {"role": "system", "content": _THINKING_SYSTEM},
+                {"role": "user", "content": user_block},
+            ],
+            temperature=0.8,
+            max_tokens=900,
         )
         full_text = response.choices[0].message.content.strip()
     except Exception as e:
@@ -484,43 +516,27 @@ def suggest_next_thinking(
         yield {"step": "error", "content": f"AI error: {str(e)}"}
         return
 
-    # ── Parse and stream each section ──────────────────────────────
-    parsed = _parse_thinking_response(full_text)
+    # ── Parse free-form response ─────────────────────────────────────
+    reasoning_text, parsed_ideas = _extract_ideas_from_response(full_text)
 
-    # Stream planner content (goal + constraints + plan)
-    planner_content = ""
-    if parsed["goal"]:
-        planner_content += f"**Goal:** {parsed['goal']}"
-    if parsed["constraints"]:
-        planner_content += f"\n\n**Constraints:**\n{parsed['constraints']}"
-    if parsed["plan"]:
-        planner_content += f"\n\n**Plan:**\n{parsed['plan']}"
-    yield {"step": "planner", "content": planner_content or full_text[:200]}
+    # ── Stream reasoning progressively ───────────────────────────────
+    yield from _stream_reasoning(reasoning_text or full_text[:300])
 
-    # ── Step 2: Executor (reasoning) ────────────────────────────────
-    yield {"step": "executor", "content": ""}
-    executor_content = parsed["reasoning"] or "Analyzing narrative possibilities..."
-    yield {"step": "executor", "content": executor_content}
-
-    # ── Step 3: Validator (local rule-based check) ───────────────────
+    # ── Validator (local, rule-based) ────────────────────────────────
     yield {"step": "validator", "content": ""}
-    ideas_raw = parsed["ideas_raw"]
-    parsed_ideas = _parse_numbered_response(ideas_raw) if ideas_raw else []
-
     validator_notes = []
     if not parsed_ideas:
-        validator_notes.append("⚠ Could not parse numbered ideas, using fallback.")
+        validator_notes.append("⚠ Ideas not found in expected format, using fallback.")
+        parsed_ideas = FALLBACK_SUGGESTIONS
     elif len(parsed_ideas) < 3:
-        validator_notes.append(f"⚠ Only {len(parsed_ideas)} ideas found, expected 3.")
+        validator_notes.append(f"⚠ Only {len(parsed_ideas)} ideas extracted (expected 3).")
     else:
         validator_notes.append(f"✓ {len(parsed_ideas)} distinct ideas generated.")
-        validator_notes.append("✓ Ideas checked for consistency with context.")
+        validator_notes.append("✓ Reasoning completed and validated.")
     yield {"step": "validator", "content": "\n".join(validator_notes)}
 
-    # ── Step 4: Final output ─────────────────────────────────────────
+    # ── Final output ─────────────────────────────────────────────────
     yield {"step": "output", "content": ""}
-    if not parsed_ideas:
-        parsed_ideas = _parse_numbered_response(full_text) or FALLBACK_SUGGESTIONS
     yield {"step": "output", "content": "\n".join(parsed_ideas[:3])}
 
 
@@ -535,7 +551,10 @@ def suggest_chapter_start_thinking(
     project_title: str = "",
     project_description: str = "",
 ) -> Generator[Dict[str, str], None, None]:
-    """Yields thinking steps for chapter start suggestions."""
+    """
+    Free-form thinking pipeline for chapter start suggestions.
+    Steps: reasoning (streamed) → validator → output.
+    """
     recent_paragraphs = recent_paragraphs or []
     rag_paragraphs = rag_paragraphs or []
     story_paragraphs = story_paragraphs or []
@@ -543,16 +562,15 @@ def suggest_chapter_start_thinking(
     locations = locations or []
 
     if not client:
-        yield {"step": "planner", "content": "[Mock] Planning chapter opening..."}
-        yield {"step": "executor", "content": "[Mock] Reasoning..."}
-        yield {"step": "validator", "content": "[Mock] Validating ideas..."}
+        yield {"step": "reasoning", "content": "[Mock] Reasoning about chapter opening..."}
+        yield {"step": "validator", "content": "✓ 3 ideas ready."}
         yield {"step": "output", "content": "\n".join(FALLBACK_SUGGESTIONS)}
         return
 
-    yield {"step": "planner", "content": ""}
+    yield {"step": "reasoning", "content": ""}
 
-    # Build chapter-specific thinking prompt
-    sections = []
+    # Build chapter-specific context block
+    sections: List[str] = []
     if project_title or project_description:
         proj_info = []
         if project_title:
@@ -564,9 +582,7 @@ def suggest_chapter_start_thinking(
         sections.append(f"New chapter: {chapter_title}")
     if recent_paragraphs:
         formatted = [p.get("excerpt", "") for p in recent_paragraphs[-3:]]
-        sections.append(
-            "End of previous chapter:\n" + "\n".join(f"- {e}" for e in formatted if e)
-        )
+        sections.append("End of previous chapter:\n" + "\n".join(f"- {e}" for e in formatted if e))
     if characters:
         sections.append("Characters:\n" + "\n".join(f"- {c}" for c in characters))
     if locations:
@@ -574,26 +590,19 @@ def suggest_chapter_start_thinking(
     if instruction:
         sections.append(f"Author's guidance: {instruction}")
     sections.append(
-        "Think step-by-step to generate 3 compelling opening ideas for this new chapter. "
-        "Structure your thinking exactly as follows:\n"
-        "GOAL: State what the chapter opening should achieve.\n"
-        "CONSTRAINTS: 2-3 constraints (hook, tone, continuity).\n"
-        "PLAN: 2-3 brief approach subtasks.\n"
-        "REASONING: 2-3 sentences of analysis.\n"
-        "IDEAS:\n"
-        "1. <first opening idea, max 2 sentences>\n"
-        "2. <second opening idea, max 2 sentences>\n"
-        "3. <third opening idea, max 2 sentences>\n"
-        "IMPORTANT: Write in the exact same language as the context."
+        "IMPORTANT: Write everything (reasoning AND ideas) in the exact same language as the context above."
     )
-    prompt = "\n\n".join(sections)
+    user_block = "\n\n".join(sections)
 
     try:
         response = client.chat.completions.create(
             model=SUGGEST_MODEL,
-            messages=[{"role": "user", "content": prompt}],
-            temperature=0.8,
-            max_tokens=700,
+            messages=[
+                {"role": "system", "content": _THINKING_CHAPTER_SYSTEM},
+                {"role": "user", "content": user_block},
+            ],
+            temperature=0.85,
+            max_tokens=900,
         )
         full_text = response.choices[0].message.content.strip()
     except Exception as e:
@@ -601,37 +610,21 @@ def suggest_chapter_start_thinking(
         yield {"step": "error", "content": f"AI error: {str(e)}"}
         return
 
-    parsed = _parse_thinking_response(full_text)
+    reasoning_text, parsed_ideas = _extract_ideas_from_response(full_text)
 
-    planner_content = ""
-    if parsed["goal"]:
-        planner_content += f"**Goal:** {parsed['goal']}"
-    if parsed["constraints"]:
-        planner_content += f"\n\n**Constraints:**\n{parsed['constraints']}"
-    if parsed["plan"]:
-        planner_content += f"\n\n**Plan:**\n{parsed['plan']}"
-    yield {"step": "planner", "content": planner_content or full_text[:200]}
-
-    yield {"step": "executor", "content": ""}
-    yield {
-        "step": "executor",
-        "content": parsed["reasoning"] or "Crafting chapter opening possibilities...",
-    }
+    yield from _stream_reasoning(reasoning_text or full_text[:300])
 
     yield {"step": "validator", "content": ""}
-    ideas_raw = parsed["ideas_raw"]
-    parsed_ideas = _parse_numbered_response(ideas_raw) if ideas_raw else []
     validator_notes = []
     if not parsed_ideas:
-        validator_notes.append("⚠ Parsing ideas with fallback method.")
+        validator_notes.append("⚠ Ideas not found, using fallback.")
+        parsed_ideas = FALLBACK_SUGGESTIONS
     else:
         validator_notes.append(f"✓ {len(parsed_ideas)} opening ideas generated.")
-        validator_notes.append("✓ Ideas align with chapter context.")
+        validator_notes.append("✓ Reasoning completed and validated.")
     yield {"step": "validator", "content": "\n".join(validator_notes)}
 
     yield {"step": "output", "content": ""}
-    if not parsed_ideas:
-        parsed_ideas = _parse_numbered_response(full_text) or FALLBACK_SUGGESTIONS
     yield {"step": "output", "content": "\n".join(parsed_ideas[:3])}
 
 

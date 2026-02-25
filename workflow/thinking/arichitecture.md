@@ -1,302 +1,423 @@
-# RANCANGAN PENGEMBANGAN — Orkestrasi Model Thinking
+# RANCANGAN PENGEMBANGAN — Deep Reasoning Orchestration Architecture (Refined)
 
 ## 1. Tujuan Sistem
 
-Membangun **lapisan orkestrasi (orchestration layer)** di atas model biasa agar memiliki perilaku *thinking-like* tanpa mengubah model inti.
+Membangun **Deep Reasoning Orchestration Layer** di atas model dasar untuk:
 
-Target utama:
-- meningkatkan kualitas reasoning
-- menjaga efisiensi token
-- scalable untuk production
+- memaksimalkan latent reasoning model
+- meningkatkan kualitas output secara konsisten
+- menjaga efisiensi token & latency
 - adaptif terhadap kompleksitas task
+- stabil untuk production-scale deployment
+
+Prinsip utama:
+
+Model tidak diubah — yang dioptimalkan adalah **depth, structure, dan stability dari reasoning**.
 
 ---
 
-## 2. Prinsip Desain
+## 2. Filosofi Deep Reasoning
 
-### 2.1 Separation of Concerns
-Pisahkan fungsi menjadi beberapa modul:
+Deep reasoning bukan sekadar step-by-step panjang.
 
-- Input Analyzer
-- Complexity Detector
-- Planner
-- Executor
-- Validator
-- Response Composer
+Deep reasoning yang baik memiliki:
 
-Model tetap sama, yang berubah hanya alur.
+- **Structured reasoning** → alur jelas
+- **Bounded depth** → tidak overthinking
+- **Goal-driven reasoning** → fokus pada intent
+- **Validation loop** → kontrol kualitas
+- **Adaptive activation** → tidak selalu aktif
 
----
+Formula mental:
 
-### 2.2 Adaptive Thinking (Wajib)
-Thinking tidak selalu aktif.
-
-Sistem harus:
-- mendeteksi kompleksitas
-- memilih mode reasoning otomatis
+Reasoning Quality = Structure × Depth × Stability
 
 ---
 
-### 2.3 Token Efficiency First
-Thinking yang terlalu verbose = mahal.
+## 3. Prinsip Desain Arsitektur
 
-Prioritas:
-- reasoning ringkas
-- minim multi-call
-- context reuse
+### 3.1 Separation of Cognitive Roles
+
+Pisahkan fungsi kognitif menjadi modul:
+
+- Intent Analyzer
+- Complexity Estimator
+- Reasoning Planner
+- Reasoning Executor
+- Validator / Critic
+- Response Synthesizer
+
+Setiap modul punya tanggung jawab tunggal.
 
 ---
 
-## 3. Arsitektur Sistem
+### 3.2 Adaptive Reasoning Depth (Core Principle)
 
-### High-Level Flow
+Reasoning depth harus dinamis.
+
+Sistem menentukan:
+
+- kapan reasoning ringan cukup
+- kapan deep reasoning diperlukan
+- kapan direct response lebih optimal
+
+---
+
+### 3.3 Controlled Reasoning
+
+Deep reasoning ≠ reasoning panjang.
+
+Aturan:
+
+- reasoning harus ringkas
+- setiap langkah harus punya tujuan
+- hindari reasoning ornamental
+
+---
+
+### 3.4 Token-Aware Architecture
+
+Target:
+
+- reasoning maksimal
+- token minimal
+
+Strategi:
+
+- single-call reasoning jika memungkinkan
+- context compression
+- planner output sebagai ringkasan context
+
+---
+
+## 4. Arsitektur Sistem (High-Level)
 
 User Input  
 ↓  
-Input Analyzer  
+Intent Analyzer  
 ↓  
-Complexity Detector  
+Complexity Estimator  
 ↓  
-Routing Decision  
-├── Simple Mode → Direct Response  
-└── Thinking Mode → Planner → Executor → Validator → Final Output  
+Routing Controller  
+├── Direct Mode  
+├── Light Reasoning Mode  
+└── Deep Reasoning Mode  
+↓  
+Response Synthesizer  
+↓  
+Final Output
 
 ---
 
-## 4. Komponen Utama
+## 5. Komponen Utama
 
-## 4.1 Input Analyzer
+### 5.1 Intent Analyzer
 
-### Fungsi
-- ekstrak intent
-- identifikasi domain
-- deteksi tipe tugas
+Fungsi:
 
-### Output contoh
+- ekstrak intent user
+- klasifikasi tipe task
+- identifikasi output yang diharapkan
+
+Output contoh:
+
 - task_type: explanation / coding / analysis
 - domain: history / tech / math
 - expected_depth: low / medium / high
 
 ---
 
-## 4.2 Complexity Detector
+### 5.2 Complexity Estimator
 
-### Tujuan
-Menentukan apakah thinking diperlukan.
+Tujuan:
 
-### Heuristic contoh
-- panjang prompt
+Menentukan reasoning depth optimal.
+
+Signal yang digunakan:
+
 - jumlah constraint
-- kata kunci reasoning (compare, explain why, analyze)
-- multi-step intent
-
-### Output
-- complexity_score (0–1)
-
-Contoh:
-- < 0.3 → direct mode
-- 0.3–0.6 → light thinking
-- > 0.6 → full thinking
-
----
-
-## 4.3 Planner Module
-
-### Fungsi
-- memecah masalah jadi subtask.
-
-### Output format
-- goals
-- constraints
-- subtopics
-
-Contoh:
-- logistics
-- methodology
-- causal factors
-
-Rule:
-- maksimal 3–5 subtask.
-
----
-
-## 4.4 Executor Module
-
-### Fungsi
-- menghasilkan reasoning berdasarkan plan.
-- fokus pada isi, bukan format.
-
-Strategi:
-- reasoning ringkas
-- hindari verbosity.
-
----
-
-## 4.5 Validator / Critic
-
-### Fungsi
-- cek konsistensi logika
-- cek kelengkapan
-- deteksi kontradiksi
-
-Checklist:
-- apakah menjawab pertanyaan utama?
-- apakah ada gap logika?
-- apakah terlalu dangkal?
-
----
-
-## 4.6 Response Composer
-
-### Fungsi
-- menyusun jawaban final.
-- menghapus jejak internal reasoning.
+- kebutuhan multi-step reasoning
+- ambiguitas prompt
+- kebutuhan analisis sebab-akibat
 
 Output:
-- natural
-- coherent
-- langsung ke user.
+
+- complexity_score (0–1)
+
+Routing contoh:
+
+- < 0.3 → Direct Mode
+- 0.3–0.6 → Light Reasoning
+- > 0.6 → Deep Reasoning
 
 ---
 
-## 5. Mode Operasi
+### 5.3 Reasoning Planner
 
-## 5.1 Direct Mode (Default)
-Digunakan jika task sederhana.
+Fungsi:
+
+- memecah masalah menjadi unit reasoning.
+
+Output:
+
+- goals
+- constraints
+- reasoning axes (maks 3–5)
+
+Rule penting:
+
+- planner harus minimalis
+- hanya menghasilkan struktur, bukan jawaban.
+
+---
+
+### 5.4 Reasoning Executor
+
+Fungsi:
+
+- menjalankan reasoning berdasarkan plan.
+
+Strategi:
+
+- reasoning berbasis tujuan
+- hindari elaborasi berlebihan
+- fokus pada hubungan logis
+
+Policy internal:
+
+- reason briefly
+- maintain causal clarity
+
+---
+
+### 5.5 Validator / Critic
+
+Fungsi:
+
+- menjaga stabilitas reasoning.
+
+Checklist:
+
+- apakah semua goals terjawab?
+- apakah ada kontradiksi?
+- apakah reasoning terlalu dangkal atau terlalu panjang?
+- apakah output tetap relevan ke intent awal?
+
+Validator tidak menulis ulang jawaban — hanya memberi koreksi.
+
+---
+
+### 5.6 Response Synthesizer
+
+Fungsi:
+
+- menyusun output final yang natural.
+
+Tugas:
+
+- menghapus jejak reasoning internal
+- menjaga coherence
+- menyesuaikan tone user
+
+Output harus terasa:
+
+- langsung
+- jelas
+- tidak verbose
+
+---
+
+## 6. Mode Operasi
+
+### 6.1 Direct Mode
+
+Digunakan untuk task sederhana.
 
 Flow:
+
 User → Model → Output
 
 Token:
+
 ≈ 1× baseline
 
 ---
 
-## 5.2 Light Thinking Mode (Recommended Default)
+### 6.2 Light Reasoning Mode (Default Recommended)
 
 Single-call structured reasoning.
 
 Template internal:
 
-Goal:
-Constraints:
-Plan (brief):
-Answer:
+Goal  
+Constraints  
+Plan (brief)  
+Answer
 
 Token:
+
 ≈ 1.2–1.5×
 
+Tujuan:
+
+- peningkatan kualitas maksimal
+- overhead minimal
+
 ---
 
-## 5.3 Full Thinking Mode
+### 6.3 Deep Reasoning Mode
 
-Digunakan hanya untuk:
-- analisis kompleks
-- planning
-- debugging
-- multi-step reasoning
+Aktif hanya jika kompleksitas tinggi.
 
 Flow:
-Planner → Executor → Validator → Output
+
+Planner → Executor → Validator → Synthesizer
 
 Token:
+
 ≈ 2–4×
 
----
+Digunakan untuk:
 
-## 6. Strategi Efisiensi Token
-
-### 6.1 Context Reuse
-- jangan kirim ulang seluruh context.
-- kirim ringkasan planner saja.
-
-### 6.2 Short Reasoning Policy
-Instruksi internal:
-- "reason briefly"
-- "avoid verbose explanations"
-
-### 6.3 Dynamic Depth
-Semakin tinggi confidence → reasoning lebih pendek.
+- analisis kompleks
+- debugging
+- strategic planning
+- causal explanation
 
 ---
 
-## 7. Metrics Evaluasi
+## 7. Strategi Efisiensi Token
+
+### 7.1 Context Compression
+
+- kirim ringkasan planner, bukan full context
+- simpan state reasoning dalam bentuk padat
+
+---
+
+### 7.2 Bounded Reasoning
+
+Batasi:
+
+- jumlah subtask
+- panjang reasoning per subtask
+
+---
+
+### 7.3 Adaptive Depth Reduction
+
+Jika confidence tinggi:
+
+- kurangi reasoning depth
+- percepat output
+
+---
+
+## 8. Metrics Evaluasi
 
 ### Quality Metrics
+
 - completeness
 - logical consistency
+- causal clarity
 - factual alignment
 
+---
+
 ### Efficiency Metrics
-- total tokens
+
+- total token usage
 - token per quality score
 - latency
 
+---
+
 ### Stability Metrics
+
 - hallucination rate
-- consistency across runs
+- variance antar run
+- contradiction rate
 
 ---
 
-## 8. Rencana Iterasi Pengembangan
+## 9. Roadmap Pengembangan
 
 ### Phase 1 — Baseline
-- direct vs thinking comparison
-- ukur token & kualitas
 
-### Phase 2 — Light Thinking Engine
-- single-call structured reasoning
-- complexity detector sederhana
+- ukur direct vs reasoning
+- bangun benchmark kualitas
 
-### Phase 3 — Full Orchestrator
-- planner + validator
+---
+
+### Phase 2 — Light Reasoning Engine
+
+- single-call reasoning
+- complexity estimator sederhana
+
+---
+
+### Phase 3 — Deep Reasoning Orchestrator
+
+- planner + validator aktif
 - adaptive routing
 
-### Phase 4 — Optimization
-- token reduction
-- caching
+---
+
+### Phase 4 — Optimization Layer
+
+- caching reasoning
 - context compression
+- latency tuning
 
 ---
 
-## 9. Anti-Pattern (Harus Dihindari)
+## 10. Anti-Pattern (Harus Dihindari)
 
 - reasoning terlalu panjang
-- multi-agent berlebihan
-- planner detail berlebihan
-- selalu aktifkan thinking
+- planner terlalu detail
+- multi-agent tanpa kebutuhan jelas
+- deep reasoning selalu aktif
+- validator yang menulis ulang jawaban
 
 ---
 
-## 10. Blueprint Final (Production)
+## 11. Blueprint Final (Production)
 
-Adaptive Thinking Engine:
+Adaptive Deep Reasoning Engine:
 
-Input
-↓
-Analyzer
-↓
-Complexity Score
-↓
-Routing
-├── Direct Mode
-├── Light Thinking (default)
-└── Full Thinking (complex tasks only)
-↓
+Input  
+↓  
+Intent Analyzer  
+↓  
+Complexity Estimator  
+↓  
+Reasoning Router  
+├── Direct  
+├── Light Reasoning (default)  
+└── Deep Reasoning (complex only)  
+↓  
+Response Synthesizer  
+↓  
 Final Output
 
 ---
 
-## 11. TL;DR
+## 12. TL;DR
 
-Thinking orchestration = external reasoning pipeline.
+Deep reasoning orchestration adalah:
 
-Core principles:
+external layer yang mengontrol kedalaman reasoning model.
+
+Prinsip utama:
+
 - adaptive activation
-- light thinking as default
-- full thinking only when needed
-- minimize repeated context
+- structured reasoning
+- bounded depth
+- validation loop
+- token-aware execution
 
-Target ideal:
-- kualitas naik signifikan
-- token naik minimal.
+Target akhir:
+
+- kualitas output naik signifikan
+- reasoning stabil
+- token overhead tetap terkendali.

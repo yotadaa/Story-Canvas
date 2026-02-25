@@ -852,8 +852,8 @@ const WritingPanel = () => {
                                         <div
                                             key={`suggestion-${index}`}
                                             className={`group p-3 rounded-lg border shadow-sm transition-colors cursor-pointer ${thinkingGenerated
-                                                    ? 'bg-violet-50/60 border-violet-200/50 hover:border-violet-400/50'
-                                                    : 'bg-white border-theme-text-muted/10 hover:border-theme-accent/30'
+                                                ? 'bg-violet-50/60 border-violet-200/50 hover:border-violet-400/50'
+                                                : 'bg-white border-theme-text-muted/10 hover:border-theme-accent/30'
                                                 }`}
                                         >
                                             {thinkingGenerated && (
@@ -984,8 +984,7 @@ const WritingPanel = () => {
                                                 .filter(s => s.content && s.step !== 'output')
                                                 .map((step, idx) => {
                                                     const meta = {
-                                                        planner: { icon: '🗂', label: 'Planning', color: 'text-violet-600', bg: 'bg-violet-100/60' },
-                                                        executor: { icon: '⚙️', label: 'Reasoning', color: 'text-blue-600', bg: 'bg-blue-50/60' },
+                                                        reasoning: { icon: '🧠', label: 'Reasoning', color: 'text-violet-700', bg: 'bg-violet-50/80' },
                                                         validator: { icon: '✅', label: 'Validating', color: 'text-emerald-600', bg: 'bg-emerald-50/60' },
                                                         output: { icon: '✨', label: 'Generating', color: 'text-amber-600', bg: 'bg-amber-50/60' },
                                                         error: { icon: '⚠️', label: 'Error', color: 'text-red-500', bg: 'bg-red-50/60' },

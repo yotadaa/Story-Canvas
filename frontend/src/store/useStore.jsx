@@ -347,26 +347,33 @@ const useStore = create((set, get) => ({
                                 }
                             });
                         } else if (parsed.step === 'output' && parsed.content) {
-                            // Parse the final suggestions
                             const lines = parsed.content.split('\n').filter(Boolean);
                             set({ writingSuggestions: lines });
-                            // Also update thinkingSteps with output
                             set(state => ({ thinkingSteps: [...state.thinkingSteps, parsed] }));
-                        } else if (parsed.step && parsed.content !== '') {
-                            // Streaming a thinking step with content — update or append
+                        } else if (parsed.step === 'reasoning' && parsed.content) {
+                            // Reasoning is cumulative — always update the single reasoning entry
                             set(state => {
                                 const steps = [...state.thinkingSteps];
-                                const lastIdx = steps.map(s => s.step).lastIndexOf(parsed.step);
-                                if (lastIdx >= 0 && steps[lastIdx].content === '') {
-                                    steps[lastIdx] = parsed;
+                                const idx = steps.findIndex(s => s.step === 'reasoning');
+                                if (idx >= 0) {
+                                    steps[idx] = parsed;
                                 } else {
                                     steps.push(parsed);
                                 }
                                 return { thinkingSteps: steps };
                             });
-                        } else if (parsed.step && parsed.content === '') {
-                            // Empty content = step starting signal
-                            set(state => ({ thinkingSteps: [...state.thinkingSteps, parsed] }));
+                        } else if (parsed.step && parsed.content !== undefined && parsed.step !== 'reasoning') {
+                            // Other steps (validator, error) — update or append
+                            set(state => {
+                                const steps = [...state.thinkingSteps];
+                                const lastIdx = steps.map(s => s.step).lastIndexOf(parsed.step);
+                                if (lastIdx >= 0 && steps[lastIdx].content === '') {
+                                    steps[lastIdx] = parsed;
+                                } else if (parsed.content !== '') {
+                                    steps.push(parsed);
+                                }
+                                return { thinkingSteps: steps };
+                            });
                         }
                     } catch { /* ignore */ }
                 }
@@ -425,19 +432,28 @@ const useStore = create((set, get) => ({
                             const lines = parsed.content.split('\n').filter(Boolean);
                             set({ writingSuggestions: lines });
                             set(state => ({ thinkingSteps: [...state.thinkingSteps, parsed] }));
-                        } else if (parsed.step && parsed.content !== '') {
+                        } else if (parsed.step === 'reasoning' && parsed.content) {
                             set(state => {
                                 const steps = [...state.thinkingSteps];
-                                const lastIdx = steps.map(s => s.step).lastIndexOf(parsed.step);
-                                if (lastIdx >= 0 && steps[lastIdx].content === '') {
-                                    steps[lastIdx] = parsed;
+                                const idx = steps.findIndex(s => s.step === 'reasoning');
+                                if (idx >= 0) {
+                                    steps[idx] = parsed;
                                 } else {
                                     steps.push(parsed);
                                 }
                                 return { thinkingSteps: steps };
                             });
-                        } else if (parsed.step && parsed.content === '') {
-                            set(state => ({ thinkingSteps: [...state.thinkingSteps, parsed] }));
+                        } else if (parsed.step && parsed.content !== undefined && parsed.step !== 'reasoning') {
+                            set(state => {
+                                const steps = [...state.thinkingSteps];
+                                const lastIdx = steps.map(s => s.step).lastIndexOf(parsed.step);
+                                if (lastIdx >= 0 && steps[lastIdx].content === '') {
+                                    steps[lastIdx] = parsed;
+                                } else if (parsed.content !== '') {
+                                    steps.push(parsed);
+                                }
+                                return { thinkingSteps: steps };
+                            });
                         }
                     } catch { /* ignore */ }
                 }

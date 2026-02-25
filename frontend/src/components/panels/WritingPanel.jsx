@@ -29,8 +29,12 @@ const WritingPanel = () => {
     const [showSuggestions, setShowSuggestions] = useState(false);
     const [openTypeMenuId, setOpenTypeMenuId] = useState(null);
     const [showSuggestionContext, setShowSuggestionContext] = useState(false);
+    const [showMinimap, setShowMinimap] = useState(true);
+    const [minimapHeight, setMinimapHeight] = useState(0);
+    const [minimapScroll, setMinimapScroll] = useState({ top: 0, height: 0, total: 1 });
     const scrollRef = useRef(null);
     const paragraphRefs = useRef(new Map());
+    const minimapRef = useRef(null);
 
     const currentChapterNodes = useMemo(() => {
         if (!currentChapterId) return [];
@@ -195,8 +199,14 @@ const WritingPanel = () => {
         const key = `writing_scroll_${currentProjectId}_${currentChapterId}`;
         const onScroll = () => {
             localStorage.setItem(key, String(el.scrollTop));
+            setMinimapScroll({
+                top: el.scrollTop,
+                height: el.clientHeight,
+                total: el.scrollHeight || 1
+            });
         };
         el.addEventListener('scroll', onScroll, { passive: true });
+        onScroll();
         return () => el.removeEventListener('scroll', onScroll);
     }, [currentProjectId, currentChapterId]);
 
@@ -206,6 +216,16 @@ const WritingPanel = () => {
         window.addEventListener('mousedown', handleClose);
         return () => window.removeEventListener('mousedown', handleClose);
     }, [openTypeMenuId]);
+
+    useEffect(() => {
+        if (!minimapRef.current) return;
+        const observer = new ResizeObserver((entries) => {
+            if (!entries.length) return;
+            setMinimapHeight(entries[0].contentRect.height || 0);
+        });
+        observer.observe(minimapRef.current);
+        return () => observer.disconnect();
+    }, []);
 
     useEffect(() => {
         if (!showSuggestions) return;
@@ -431,6 +451,55 @@ const WritingPanel = () => {
                     </button>
                 )}
 
+                <button
+                    onClick={() => setShowMinimap(!showMinimap)}
+                    className="absolute top-6 right-40 z-40 bg-white/80 backdrop-blur border border-theme-text-muted/10 shadow-lg rounded-full px-3 py-2 text-xs font-semibold text-theme-text-muted hover:text-theme-accent hover:border-theme-accent/30 transition-colors flex items-center gap-2"
+                    title="Toggle Minimap"
+                >
+                    <span className="grid grid-cols-2 gap-0.5">
+                        <span className="h-2 w-2 rounded-[3px] bg-theme-text-muted/60" />
+                        <span className="h-2 w-2 rounded-[3px] bg-theme-text-muted/60" />
+                        <span className="h-2 w-2 rounded-[3px] bg-theme-text-muted/60" />
+                    </span>
+                    Minimap
+                </button>
+
+                {showMinimap && (
+                    <div
+                        ref={minimapRef}
+                        className="absolute top-20 right-6 bottom-24 w-20 bg-white/60 border border-theme-text-muted/10 rounded-2xl shadow-[0_12px_30px_rgba(0,0,0,0.08)] backdrop-blur-md z-30 overflow-hidden"
+                    >
+                        <div className="relative w-full h-full px-2 py-3">
+                            {(() => {
+                                const total = minimapScroll.total || 1;
+                                const scale = minimapHeight ? minimapHeight / total : 0;
+                                let cursor = 0;
+                                return orderedChapterNodes.map((node) => {
+                                    const textarea = paragraphRefs.current.get(node.id);
+                                    const height = (textarea?.scrollHeight || 24) + 24;
+                                    const top = cursor * scale;
+                                    const blockHeight = Math.max(6, height * scale);
+                                    cursor += height;
+                                    return (
+                                        <div
+                                            key={`mini-${node.id}`}
+                                            className="absolute left-0 right-0 rounded-md bg-theme-text-muted/30"
+                                            style={{ top, height: blockHeight }}
+                                        />
+                                    );
+                                });
+                            })()}
+                            <div
+                                className="absolute left-0 right-0 rounded-md border border-theme-accent/60 bg-theme-accent/20"
+                                style={{
+                                    top: (minimapScroll.top / minimapScroll.total) * minimapHeight,
+                                    height: (minimapScroll.height / minimapScroll.total) * minimapHeight
+                                }}
+                            />
+                        </div>
+                    </div>
+                )}
+
                 {/* Floating action buttons */}
                 {blockCount > 0 && (
                     <div className="absolute bottom-8 right-8 flex flex-col gap-2 z-40">
@@ -553,117 +622,119 @@ const WritingPanel = () => {
                             )}
                         </div>
 
-                        <AnimatePresence>
-                            {!writingSuggestionsLoading && showSuggestionContext && (
-                                <>
-                                    <motion.div
-                                        initial={{ opacity: 0 }}
-                                        animate={{ opacity: 1 }}
-                                        exit={{ opacity: 0 }}
-                                        onClick={() => setShowSuggestionContext(false)}
-                                        className="fixed inset-0 z-[120] bg-black/30 backdrop-blur-sm"
-                                    />
-                                    <motion.div
-                                        initial={{ opacity: 0, scale: 0.98, y: 20 }}
-                                        animate={{ opacity: 1, scale: 1, y: 0 }}
-                                        exit={{ opacity: 0, scale: 0.98, y: 20 }}
-                                        className="fixed right-6 top-24 z-[130] w-[360px] max-h-[70vh] overflow-y-auto rounded-2xl bg-white/90 backdrop-blur-xl border border-theme-text-muted/10 shadow-[0_20px_50px_rgba(0,0,0,0.2)] p-4"
-                                    >
-                                        <div className="flex items-center justify-between mb-3">
-                                            <h4 className="text-[11px] uppercase tracking-wider font-semibold text-theme-text">Suggestion Context</h4>
-                                            <button
-                                                onClick={() => setShowSuggestionContext(false)}
-                                                className="text-theme-text-muted hover:text-theme-accent p-1 rounded-md hover:bg-theme-text-muted/10 transition-colors"
-                                            >
-                                                <X size={14} />
-                                            </button>
-                                        </div>
-
-                                        <div className="space-y-4">
-                                            {resolvedSuggestionNode && (
-                                                <div>
-                                                    <h4 className="text-[10px] uppercase tracking-wider font-semibold text-theme-text-muted mb-2">Current Paragraph</h4>
-                                                    <div className="bg-white/60 p-2 rounded border border-theme-text-muted/10">
-                                                        <p className="text-[10px] leading-relaxed text-theme-text-muted line-clamp-3">{resolvedSuggestionNode.data?.content || 'No content.'}</p>
-                                                    </div>
-                                                </div>
-                                            )}
-
-                                            {writingSuggestionsContext?.recent_paragraphs?.length > 0 && (
-                                                <div>
-                                                    <h4 className="text-[10px] uppercase tracking-wider font-semibold text-theme-text-muted mb-2">Recent Paragraphs</h4>
-                                                    <ul className="space-y-2">
-                                                        {writingSuggestionsContext.recent_paragraphs.map((context, idx) => (
-                                                            <li key={`recent-${context.node_id || idx}`} className="bg-white/60 p-2 rounded border border-theme-text-muted/10">
-                                                                <p className="text-[10px] leading-relaxed text-theme-text-muted line-clamp-2">{context.excerpt || 'No excerpt available.'}</p>
-                                                            </li>
-                                                        ))}
-                                                    </ul>
-                                                </div>
-                                            )}
-
-                                            {writingSuggestionsContext?.rag_context?.length > 0 && (
-                                                <div>
-                                                    <h4 className="text-[10px] uppercase tracking-wider font-semibold text-theme-text-muted mb-2">Related Paragraphs (RAG)</h4>
-                                                    <ul className="space-y-2">
-                                                        {writingSuggestionsContext.rag_context.map((context, idx) => {
-                                                            const key = context.paragraph_id ?? `${context.source}-${idx}`;
-                                                            return (
-                                                                <li key={`context-${key}`} className="bg-white/60 p-2 rounded border border-theme-text-muted/10">
-                                                                    <p className="text-[10px] font-medium text-theme-text mb-1 truncate">{context.source || 'Reference'}</p>
-                                                                    <p className="text-[10px] leading-relaxed text-theme-text-muted line-clamp-2">{context.excerpt || 'No excerpt available.'}</p>
-                                                                </li>
-                                                            );
-                                                        })}
-                                                    </ul>
-                                                </div>
-                                            )}
-
-                                            {writingSuggestionsContext?.story_context?.length > 0 && (
-                                                <div>
-                                                    <h4 className="text-[10px] uppercase tracking-wider font-semibold text-theme-text-muted mb-2">Related Story Paragraphs</h4>
-                                                    <ul className="space-y-2">
-                                                        {writingSuggestionsContext.story_context.map((context, idx) => (
-                                                            <li key={`story-${context.node_id || idx}`} className="bg-white/60 p-2 rounded border border-theme-text-muted/10">
-                                                                <p className="text-[10px] leading-relaxed text-theme-text-muted line-clamp-2">{context.excerpt || 'No excerpt available.'}</p>
-                                                            </li>
-                                                        ))}
-                                                    </ul>
-                                                </div>
-                                            )}
-
-                                            {writingSuggestionsContext?.related_characters?.length > 0 && (
-                                                <div>
-                                                    <h4 className="text-[10px] uppercase tracking-wider font-semibold text-theme-text-muted mb-2">Related Characters</h4>
-                                                    <ul className="space-y-2">
-                                                        {writingSuggestionsContext.related_characters.map((entry, idx) => (
-                                                            <li key={`char-${idx}`} className="bg-white/60 p-2 rounded border border-theme-text-muted/10">
-                                                                <p className="text-[10px] leading-relaxed text-theme-text-muted">{entry}</p>
-                                                            </li>
-                                                        ))}
-                                                    </ul>
-                                                </div>
-                                            )}
-
-                                            {writingSuggestionsContext?.related_locations?.length > 0 && (
-                                                <div>
-                                                    <h4 className="text-[10px] uppercase tracking-wider font-semibold text-theme-text-muted mb-2">Related Places</h4>
-                                                    <ul className="space-y-2">
-                                                        {writingSuggestionsContext.related_locations.map((entry, idx) => (
-                                                            <li key={`loc-${idx}`} className="bg-white/60 p-2 rounded border border-theme-text-muted/10">
-                                                                <p className="text-[10px] leading-relaxed text-theme-text-muted">{entry}</p>
-                                                            </li>
-                                                        ))}
-                                                    </ul>
-                                                </div>
-                                            )}
-                                        </div>
-                                    </motion.div>
-                                </>
-                            )}
-                        </AnimatePresence>
+                        {/* context modal moved to global overlay */}
                         </div>
                     </motion.aside>
+                )}
+            </AnimatePresence>
+
+            <AnimatePresence>
+                {!writingSuggestionsLoading && showSuggestionContext && (
+                    <>
+                        <motion.div
+                            initial={{ opacity: 0 }}
+                            animate={{ opacity: 1 }}
+                            exit={{ opacity: 0 }}
+                            onClick={() => setShowSuggestionContext(false)}
+                            className="fixed inset-0 z-[200] bg-black/30 backdrop-blur-sm"
+                        />
+                        <motion.div
+                            initial={{ opacity: 0, scale: 0.98, y: 20 }}
+                            animate={{ opacity: 1, scale: 1, y: 0 }}
+                            exit={{ opacity: 0, scale: 0.98, y: 20 }}
+                            className="fixed right-6 top-24 z-[210] w-[360px] max-h-[70vh] overflow-y-auto rounded-2xl bg-white/90 backdrop-blur-xl border border-theme-text-muted/10 shadow-[0_20px_50px_rgba(0,0,0,0.2)] p-4"
+                        >
+                            <div className="flex items-center justify-between mb-3">
+                                <h4 className="text-[11px] uppercase tracking-wider font-semibold text-theme-text">Suggestion Context</h4>
+                                <button
+                                    onClick={() => setShowSuggestionContext(false)}
+                                    className="text-theme-text-muted hover:text-theme-accent p-1 rounded-md hover:bg-theme-text-muted/10 transition-colors"
+                                >
+                                    <X size={14} />
+                                </button>
+                            </div>
+
+                            <div className="space-y-4">
+                                {resolvedSuggestionNode && (
+                                    <div>
+                                        <h4 className="text-[10px] uppercase tracking-wider font-semibold text-theme-text-muted mb-2">Current Paragraph</h4>
+                                        <div className="bg-white/60 p-2 rounded border border-theme-text-muted/10">
+                                            <p className="text-[10px] leading-relaxed text-theme-text-muted line-clamp-3">{resolvedSuggestionNode.data?.content || 'No content.'}</p>
+                                        </div>
+                                    </div>
+                                )}
+
+                                {writingSuggestionsContext?.recent_paragraphs?.length > 0 && (
+                                    <div>
+                                        <h4 className="text-[10px] uppercase tracking-wider font-semibold text-theme-text-muted mb-2">Recent Paragraphs</h4>
+                                        <ul className="space-y-2">
+                                            {writingSuggestionsContext.recent_paragraphs.map((context, idx) => (
+                                                <li key={`recent-${context.node_id || idx}`} className="bg-white/60 p-2 rounded border border-theme-text-muted/10">
+                                                    <p className="text-[10px] leading-relaxed text-theme-text-muted line-clamp-2">{context.excerpt || 'No excerpt available.'}</p>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    </div>
+                                )}
+
+                                {writingSuggestionsContext?.rag_context?.length > 0 && (
+                                    <div>
+                                        <h4 className="text-[10px] uppercase tracking-wider font-semibold text-theme-text-muted mb-2">Related Paragraphs (RAG)</h4>
+                                        <ul className="space-y-2">
+                                            {writingSuggestionsContext.rag_context.map((context, idx) => {
+                                                const key = context.paragraph_id ?? `${context.source}-${idx}`;
+                                                return (
+                                                    <li key={`context-${key}`} className="bg-white/60 p-2 rounded border border-theme-text-muted/10">
+                                                        <p className="text-[10px] font-medium text-theme-text mb-1 truncate">{context.source || 'Reference'}</p>
+                                                        <p className="text-[10px] leading-relaxed text-theme-text-muted line-clamp-2">{context.excerpt || 'No excerpt available.'}</p>
+                                                    </li>
+                                                );
+                                            })}
+                                        </ul>
+                                    </div>
+                                )}
+
+                                {writingSuggestionsContext?.story_context?.length > 0 && (
+                                    <div>
+                                        <h4 className="text-[10px] uppercase tracking-wider font-semibold text-theme-text-muted mb-2">Related Story Paragraphs</h4>
+                                        <ul className="space-y-2">
+                                            {writingSuggestionsContext.story_context.map((context, idx) => (
+                                                <li key={`story-${context.node_id || idx}`} className="bg-white/60 p-2 rounded border border-theme-text-muted/10">
+                                                    <p className="text-[10px] leading-relaxed text-theme-text-muted line-clamp-2">{context.excerpt || 'No excerpt available.'}</p>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    </div>
+                                )}
+
+                                {writingSuggestionsContext?.related_characters?.length > 0 && (
+                                    <div>
+                                        <h4 className="text-[10px] uppercase tracking-wider font-semibold text-theme-text-muted mb-2">Related Characters</h4>
+                                        <ul className="space-y-2">
+                                            {writingSuggestionsContext.related_characters.map((entry, idx) => (
+                                                <li key={`char-${idx}`} className="bg-white/60 p-2 rounded border border-theme-text-muted/10">
+                                                    <p className="text-[10px] leading-relaxed text-theme-text-muted">{entry}</p>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    </div>
+                                )}
+
+                                {writingSuggestionsContext?.related_locations?.length > 0 && (
+                                    <div>
+                                        <h4 className="text-[10px] uppercase tracking-wider font-semibold text-theme-text-muted mb-2">Related Places</h4>
+                                        <ul className="space-y-2">
+                                            {writingSuggestionsContext.related_locations.map((entry, idx) => (
+                                                <li key={`loc-${idx}`} className="bg-white/60 p-2 rounded border border-theme-text-muted/10">
+                                                    <p className="text-[10px] leading-relaxed text-theme-text-muted">{entry}</p>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    </div>
+                                )}
+                            </div>
+                        </motion.div>
+                    </>
                 )}
             </AnimatePresence>
         </div >

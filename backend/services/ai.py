@@ -786,6 +786,79 @@ def _run_light_reasoning(
     return reasoning, ideas
 
 
+# ── Complex Mode: Cognitive Modules ───────────────────────────────────────────
+
+
+def _run_complex_context_evaluator(
+    intent_text: str, rag_context: str, context: str, detected_language: str
+) -> str:
+    system = "You are a narrative context evaluator. Establish the scene goal and select relevant RAG context."
+    prompt = f"Task Intent:\n{intent_text}\n\nRAG Context:\n{rag_context}\n\nCurrent Story:\n{context}\n\n1. Define the narrative goal for the next paragraph (1-2 sentences).\n2. Identify specific necessary details from the RAG context (1-2 sentences).\nCRITICAL: Write in {detected_language}."
+    print(f"\n\n{'='*50}\n[DEBUG] COMPLEX CONTEXT EVAL PROMPT:\n{prompt}\n{'='*50}\n\n")
+    resp = client.chat.completions.create(
+        model=SUGGEST_MODEL,
+        messages=[
+            {"role": "system", "content": system},
+            {"role": "user", "content": prompt},
+        ],
+        temperature=0.4,
+        max_tokens=300,
+    )
+    return resp.choices[0].message.content.strip()
+
+
+def _run_complex_psychological_analyzer(
+    goal_context: str, detected_language: str
+) -> str:
+    system = "You are a psychological narrative architect. Predict emotional shifts and decide narrative focus."
+    prompt = f"Scene Goal & Context:\n{goal_context}\n\n1. What is the primary narrative focus for this exact moment? (1 sentence)\n2. Describe the micro-emotional shift expected? (1 sentence)\nCRITICAL: Write in {detected_language}."
+    print(f"\n\n{'='*50}\n[DEBUG] COMPLEX PSYCHO PROMPT:\n{prompt}\n{'='*50}\n\n")
+    resp = client.chat.completions.create(
+        model=SUGGEST_MODEL,
+        messages=[
+            {"role": "system", "content": system},
+            {"role": "user", "content": prompt},
+        ],
+        temperature=0.5,
+        max_tokens=300,
+    )
+    return resp.choices[0].message.content.strip()
+
+
+def _run_complex_conflict_director(psycho_context: str, detected_language: str) -> str:
+    system = "You are a conflict and pacing director. Decide conflict progression and what to reveal/conceal."
+    prompt = f"Narrative Focus & Emotion:\n{psycho_context}\n\n1. How does the conflict progress here? (1-2 sentences)\n2. What specific info is revealed to the reader, and what is kept hidden? (1-2 sentences)\nCRITICAL: Write in {detected_language}."
+    print(f"\n\n{'='*50}\n[DEBUG] COMPLEX CONFLICT PROMPT:\n{prompt}\n{'='*50}\n\n")
+    resp = client.chat.completions.create(
+        model=SUGGEST_MODEL,
+        messages=[
+            {"role": "system", "content": system},
+            {"role": "user", "content": prompt},
+        ],
+        temperature=0.5,
+        max_tokens=300,
+    )
+    return resp.choices[0].message.content.strip()
+
+
+def _run_complex_narrative_planner(
+    goal: str, psycho: str, conflict: str, detected_language: str
+) -> str:
+    system = "You are a narrative director. Synthesize reasoning into a clear narrative direction."
+    prompt = f"Context:\n{goal}\n\nPsychology:\n{psycho}\n\nConflict/Pacing:\n{conflict}\n\nProvide a unified, concrete narrative direction (2-3 sentences max) for the writer.\nCRITICAL: Write in {detected_language}."
+    print(f"\n\n{'='*50}\n[DEBUG] COMPLEX PLANNER PROMPT:\n{prompt}\n{'='*50}\n\n")
+    resp = client.chat.completions.create(
+        model=SUGGEST_MODEL,
+        messages=[
+            {"role": "system", "content": system},
+            {"role": "user", "content": prompt},
+        ],
+        temperature=0.4,
+        max_tokens=300,
+    )
+    return resp.choices[0].message.content.strip()
+
+
 # ── Main Orchestrator ─────────────────────────────────────────────────────────
 
 
@@ -1012,6 +1085,192 @@ def suggest_next_thinking(
 
 
 # ── Chapter variant (same pipeline, adapted context) ──────────────────────────
+
+def suggest_next_complex(
+    context: str,
+    recent_paragraphs: Optional[List[Dict[str, Any]]] = None,
+    rag_paragraphs: Optional[List[Dict[str, Any]]] = None,
+    story_paragraphs: Optional[List[Dict[str, Any]]] = None,
+    characters: Optional[List[str]] = None,
+    locations: Optional[List[str]] = None,
+    instruction: Optional[str] = None,
+    project_title: str = "",
+    project_description: str = "",
+) -> Generator[Dict[str, str], None, None]:
+    """
+    Complex Deep Reasoning Orchestration Pipeline.
+    Modules: Language -> Intent -> Context Eval -> Psychology -> Conflict -> Narrative Planner -> Validator -> Synthesizer
+    """
+    recent_paragraphs = recent_paragraphs or []
+    rag_paragraphs = rag_paragraphs or []
+    story_paragraphs = story_paragraphs or []
+    characters = characters or []
+    locations = locations or []
+
+    # Build a robust language reference combining all available context
+    ref_parts = []
+    if context.strip():
+        ref_parts.append(f"Current Context:\n{context.strip()}")
+    if recent_paragraphs:
+        recent_text = "\n".join(
+            p.get("excerpt", "") for p in recent_paragraphs if p.get("excerpt")
+        )
+        if recent_text:
+            ref_parts.append(f"Recent History:\n{recent_text}")
+    if rag_paragraphs:
+        rag_text = "\n".join(
+            p.get("excerpt", "") for p in rag_paragraphs if p.get("excerpt")
+        )
+        if rag_text:
+            ref_parts.append(f"Story Excerpts:\n{rag_text}")
+
+    language_ref = "\n\n".join(ref_parts)[:2000]
+
+    if not language_ref.strip():
+        language_ref = "(No existing text provided, assume Indonesian unless instructed otherwise.)"
+
+    if not client:
+        yield _step("output", "output", "\n".join(FALLBACK_SUGGESTIONS))
+        return
+
+    # 1. Language Analyzer
+    yield _step("language_analyzer", "Language Analyzer", "")
+    try:
+        detected_language = _run_language_analyzer(language_ref)
+    except Exception as e:
+        yield _step("language_analyzer", "Language Analyzer", f"⚠ Error: {e}")
+        detected_language = "Indonesian (Formal/Baku)"
+    yield _step("language_analyzer", "Language Analyzer", detected_language)
+
+    # 2. Intent Analyzer
+    yield _step("intent_analyzer", "Intent Analyzer", "")
+    try:
+        intent_text = _run_intent_analyzer(
+            context, characters, project_title, instruction, detected_language
+        )
+    except Exception as e:
+        yield _step("intent_analyzer", "Intent Analyzer", f"⚠ Error: {e}")
+        intent_text = "Generate story continuation."
+    yield _step("intent_analyzer", "Intent Analyzer", intent_text)
+
+    # 3. Context Evaluator
+    yield _step("context_evaluator", "Context Evaluator", "")
+    try:
+        rag_text_block = "\n".join([p.get("excerpt", "") for p in rag_paragraphs])
+        context_eval_text = _run_complex_context_evaluator(intent_text, rag_text_block, context, detected_language)
+    except Exception as e:
+        yield _step("context_evaluator", "Context Evaluator", f"⚠ Error: {e}")
+        context_eval_text = "Focus on advancing the immediate scene."
+    yield _step("context_evaluator", "Context Evaluator", context_eval_text)
+
+    # 4. Psychological Analyzer
+    yield _step("psychology_analyzer", "Psychological Analyzer", "")
+    try:
+        psycho_text = _run_complex_psychological_analyzer(context_eval_text, detected_language)
+    except Exception as e:
+        yield _step("psychology_analyzer", "Psychological Analyzer", f"⚠ Error: {e}")
+        psycho_text = "Internal tension rises."
+    yield _step("psychology_analyzer", "Psychological Analyzer", psycho_text)
+
+    # 5. Conflict Director
+    yield _step("conflict_director", "Conflict Director", "")
+    try:
+        conflict_text = _run_complex_conflict_director(psycho_text, detected_language)
+    except Exception as e:
+        yield _step("conflict_director", "Conflict Director", f"⚠ Error: {e}")
+        conflict_text = "Conflict escalates."
+    yield _step("conflict_director", "Conflict Director", conflict_text)
+
+    # 6. Narrative Planner
+    yield _step("narrative_planner", "Narrative Planner", "")
+    try:
+        planner_text = _run_complex_narrative_planner(context_eval_text, psycho_text, conflict_text, detected_language)
+    except Exception as e:
+        yield _step("narrative_planner", "Narrative Planner", f"⚠ Error: {e}")
+        planner_text = "Proceed with caution."
+    yield _step("narrative_planner", "Narrative Planner", planner_text)
+
+    # 7. Validator / Critic
+    yield _step("validator", "Validator / Critic", "")
+    try:
+        # Reusing the existing validator
+        validation_text = _run_validator(
+            intent_text, planner_text, conflict_text, detected_language
+        )
+    except Exception as e:
+        validation_text = "✓ Complex reasoning appears complete."
+    yield _step("validator", "Validator / Critic", validation_text)
+
+    # 8. Response Synthesizer
+    yield _step("synthesizer", "Response Synthesizer", "")
+    try:
+        # We pass the full complex reasoning to the synthesizer as "execution_text"
+        full_complex_reasoning = f"Context Eval:\n{context_eval_text}\n\nPsycho:\n{psycho_text}\n\nConflict:\n{conflict_text}\n\nPlanner:\n{planner_text}"
+        final_ideas = _run_synthesizer(
+            intent_text, full_complex_reasoning, validation_text, detected_language, instruction
+        )
+    except Exception as e:
+        yield _step("synthesizer", "Response Synthesizer", f"⚠ Synthesis error: {e}")
+        final_ideas = FALLBACK_SUGGESTIONS
+
+    yield _step(
+        "synthesizer",
+        "Response Synthesizer",
+        "Ideas synthesized from complex reasoning.",
+    )
+    yield _step("output", "output", "\n".join(final_ideas[:3]))
+
+
+def suggest_chapter_start_complex(
+    chapter_title: str,
+    recent_paragraphs: Optional[List[Dict[str, Any]]] = None,
+    rag_paragraphs: Optional[List[Dict[str, Any]]] = None,
+    story_paragraphs: Optional[List[Dict[str, Any]]] = None,
+    characters: Optional[List[str]] = None,
+    locations: Optional[List[str]] = None,
+    instruction: Optional[str] = None,
+    project_title: str = "",
+    project_description: str = "",
+) -> Generator[Dict[str, str], None, None]:
+    """Chapter start variant — reuses complex pipeline with chapter-specific context."""
+    recent_paragraphs = recent_paragraphs or []
+    characters = characters or []
+    locations = locations or []
+
+    # Build chapter context string
+    parts = []
+    if chapter_title and chapter_title != "Untitled Chapter":
+        parts.append(f"New chapter: {chapter_title}")
+    if recent_paragraphs:
+        excerpts = [
+            p.get("excerpt", "") for p in recent_paragraphs[-3:] if p.get("excerpt")
+        ]
+        if excerpts:
+            parts.append(
+                "End of previous chapter:\n" + "\n".join(f"- {e}" for e in excerpts)
+            )
+    context = "\n\n".join(parts)
+
+    chapter_instruction = (
+        f"Generate ideas for the OPENING of chapter '{chapter_title}'. "
+        + (
+            instruction
+            or "Focus on a strong hook that continues from the previous chapter."
+        )
+    )
+
+    yield from suggest_next_complex(
+        context=context,
+        recent_paragraphs=recent_paragraphs,
+        rag_paragraphs=rag_paragraphs,
+        story_paragraphs=story_paragraphs,
+        characters=characters,
+        locations=locations,
+        instruction=chapter_instruction,
+        project_title=project_title,
+        project_description=project_description,
+    )
+
 
 
 def suggest_chapter_start_thinking(

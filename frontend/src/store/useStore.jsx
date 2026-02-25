@@ -92,7 +92,7 @@ const useStore = create((set, get) => ({
         related_locations: []
     },
     writingSuggestionsLoading: false,
-    thinkingMode: false,
+    thinkingMode: 'fast',
     thinkingSteps: [],         // [{step, content}] streamed live
     thinkingStreamOpen: false, // whether thinking panel is expanded
     thinkingGenerated: false,  // whether current suggestions used thinking pipeline
@@ -307,7 +307,10 @@ const useStore = create((set, get) => ({
     fetchWritingSuggestionsThinking: async (nodeId, instruction = '') => {
         if (!nodeId) return;
         set({ writingSuggestionsLoading: true, thinkingSteps: [], thinkingStreamOpen: true });
-        const body = instruction ? JSON.stringify({ instruction }) : '{}';
+        const { thinkingMode } = get();
+        const payload = { mode: thinkingMode };
+        if (instruction) payload.instruction = instruction;
+        const body = JSON.stringify(payload);
         const token = localStorage.getItem('token');
         const baseUrl = (await import('../api/axiosConfig')).default.defaults.baseURL || '';
         try {
@@ -381,7 +384,10 @@ const useStore = create((set, get) => ({
     fetchChapterSuggestionsThinking: async (chapterId, instruction = '') => {
         if (!chapterId) return;
         set({ writingSuggestionsLoading: true, thinkingSteps: [], thinkingStreamOpen: true });
-        const body = instruction ? JSON.stringify({ instruction }) : '{}';
+        const { thinkingMode } = get();
+        const payload = { mode: thinkingMode };
+        if (instruction) payload.instruction = instruction;
+        const body = JSON.stringify(payload);
         const token = localStorage.getItem('token');
         const baseUrl = (await import('../api/axiosConfig')).default.defaults.baseURL || '';
         try {

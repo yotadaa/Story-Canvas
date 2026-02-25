@@ -289,6 +289,7 @@ class AIEnhanceResponse(BaseModel):
 
 class AISuggestRequest(BaseModel):
     instruction: Optional[str] = None
+    mode: Optional[str] = "fast"
 
 
 class AISuggestResponse(BaseModel):

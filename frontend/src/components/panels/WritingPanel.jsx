@@ -226,7 +226,7 @@ const WritingPanel = () => {
         setSuggestionTargetId(targetNode.id);
         setShowSuggestions(true);
         setShowSuggestionContext(false);
-        if (thinkingMode) {
+        if (thinkingMode !== 'fast') {
             await fetchWritingSuggestionsThinking(nodeId, customPrompt);
         } else {
             await fetchWritingSuggestions(nodeId, customPrompt);
@@ -239,7 +239,7 @@ const WritingPanel = () => {
         setSuggestionTargetId(null);
         setShowSuggestions(true);
         setShowSuggestionContext(false);
-        if (thinkingMode) {
+        if (thinkingMode !== 'fast') {
             await fetchChapterSuggestionsThinking(chapterId, customPrompt);
         } else {
             await fetchChapterSuggestions(chapterId, customPrompt);
@@ -750,28 +750,25 @@ const WritingPanel = () => {
                                 />
                             </div>
 
-                            {/* Custom Think Toggle */}
+                            {/* UI Mode Selector */}
                             <div className="mb-4 flex items-center justify-between px-1">
                                 <div className="flex items-center gap-2">
-                                    <Brain size={13} className={thinkingMode ? 'text-violet-500' : 'text-theme-text-muted'} />
-                                    <span className={`text-xs font-semibold tracking-wide ${thinkingMode ? 'text-violet-600' : 'text-theme-text-muted'}`}>Think</span>
+                                    <Brain size={13} className={thinkingMode !== 'fast' ? 'text-violet-500' : 'text-theme-text-muted'} />
+                                    <span className={`text-xs font-semibold tracking-wide ${thinkingMode !== 'fast' ? 'text-violet-600' : 'text-theme-text-muted'}`}>Mode</span>
                                 </div>
-                                {/* Custom toggle pill */}
-                                <button
-                                    type="button"
-                                    role="switch"
-                                    aria-checked={thinkingMode}
-                                    onClick={() => setThinkingMode(!thinkingMode)}
-                                    className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors duration-300 focus:outline-none ${thinkingMode
-                                        ? 'bg-gradient-to-r from-violet-500 to-purple-600 shadow-[0_0_10px_rgba(139,92,246,0.4)]'
-                                        : 'bg-gray-200'
-                                        }`}
-                                >
-                                    <span
-                                        className={`inline-block h-4 w-4 rounded-full bg-white shadow-sm transform transition-transform duration-300 ${thinkingMode ? 'translate-x-6' : 'translate-x-1'
-                                            }`}
-                                    />
-                                </button>
+                                <div className="flex items-center bg-gray-100/50 rounded-lg p-1 border border-theme-border/50">
+                                    {['fast', 'think', 'complex'].map(mode => (
+                                        <button
+                                            key={mode}
+                                            onClick={() => setThinkingMode(mode)}
+                                            className={`px-3 py-1 text-[10px] uppercase tracking-wider font-semibold rounded-md transition-all ${thinkingMode === mode
+                                                ? (mode === 'fast' ? 'bg-white text-theme-text shadow-sm' : 'bg-gradient-to-r from-violet-500 to-purple-600 text-white shadow-[0_0_10px_rgba(139,92,246,0.3)]')
+                                                : 'text-theme-text-muted hover:text-theme-text'}`}
+                                        >
+                                            {mode}
+                                        </button>
+                                    ))}
+                                </div>
                             </div>
 
                             <button
@@ -785,14 +782,14 @@ const WritingPanel = () => {
                                     }
                                 }}
                                 disabled={(!orderedChapterNodes.length && !currentChapterId) || writingSuggestionsLoading}
-                                className={`w-full flex items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-medium text-white transition disabled:opacity-50 shadow-sm ${thinkingMode
+                                className={`w-full flex items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-medium text-white transition disabled:opacity-50 shadow-sm ${thinkingMode !== 'fast'
                                     ? 'bg-gradient-to-r from-violet-500 to-purple-600 hover:from-violet-600 hover:to-purple-700 shadow-violet-200'
                                     : 'bg-theme-accent hover:bg-theme-accent/90'
                                     }`}
                             >
                                 {writingSuggestionsLoading
-                                    ? (thinkingMode ? <><Brain size={14} className="animate-pulse" /> Processing...</> : 'Thinking...')
-                                    : (thinkingMode ? <><Brain size={14} /> Inspire Me</> : 'Inspire Me')
+                                    ? (thinkingMode !== 'fast' ? <><Brain size={14} className="animate-pulse" /> Processing...</> : 'Thinking...')
+                                    : (thinkingMode !== 'fast' ? <><Brain size={14} /> Inspire Me</> : 'Inspire Me')
                                 }
                             </button>
 
@@ -844,9 +841,12 @@ const WritingPanel = () => {
                                             <div className="h-2 bg-theme-text-muted/20 rounded w-4/6"></div>
                                         </div>
                                     </div>
-                                ) : writingSuggestionsLoading && thinkingMode ? (
-                                    // During thinking mode loading, stream panel is shown — no skeleton here
-                                    <div className="text-center py-6 text-xs text-violet-400 italic">Processing through thinking pipeline...</div>
+                                ) : writingSuggestionsLoading && thinkingMode !== 'fast' ? (
+                                    <div className="p-8 text-center text-sm text-theme-text-muted flex flex-col items-center justify-center opacity-70">
+                                        <Brain size={32} className="mb-4 text-violet-400 animate-pulse" />
+                                        <p className="font-medium text-violet-600">Cognitive Engine Active</p>
+                                        <p className="text-xs mt-1">Generating multi-dimensional narrative ideas...</p>
+                                    </div>
                                 ) : writingSuggestions.length ? (
                                     writingSuggestions.map((suggestion, index) => (
                                         <div
@@ -942,7 +942,7 @@ const WritingPanel = () => {
                             </div>
 
                             {/* Thinking stream indicator */}
-                            {thinkingMode && writingSuggestionsLoading && (
+                            {thinkingMode !== 'fast' && writingSuggestionsLoading && (
                                 <button
                                     type="button"
                                     onClick={() => setThinkingStreamOpen(!thinkingStreamOpen)}
@@ -955,7 +955,7 @@ const WritingPanel = () => {
                                     {thinkingStreamOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
                                 </button>
                             )}
-                            {thinkingMode && !writingSuggestionsLoading && thinkingSteps.length > 0 && (
+                            {thinkingMode !== 'fast' && !writingSuggestionsLoading && thinkingSteps.length > 0 && (
                                 <button
                                     type="button"
                                     onClick={() => setThinkingStreamOpen(!thinkingStreamOpen)}

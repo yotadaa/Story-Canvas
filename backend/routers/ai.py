@@ -14,6 +14,8 @@ from ..services.ai import (
     suggest_chapter_start,
     suggest_next_thinking,
     suggest_chapter_start_thinking,
+    suggest_next_complex,
+    suggest_chapter_start_complex,
     build_story_context,
     fetch_related_paragraphs,
     fetch_related_story_paragraphs,
@@ -245,7 +247,12 @@ def suggest_node_thinking(
 
     def event_stream():
         collected_output = []
-        for step_data in suggest_next_thinking(
+        mode = request.mode if request else "fast"
+        generator_func = (
+            suggest_next_complex if mode == "complex" else suggest_next_thinking
+        )
+
+        for step_data in generator_func(
             context=context,
             recent_paragraphs=recent_paragraphs,
             rag_paragraphs=rag_paragraphs,
@@ -352,7 +359,14 @@ def suggest_chapter_thinking(
     instruction = request.instruction if request else None
 
     def event_stream():
-        for step_data in suggest_chapter_start_thinking(
+        mode = request.mode if request else "fast"
+        generator_func = (
+            suggest_chapter_start_complex
+            if mode == "complex"
+            else suggest_chapter_start_thinking
+        )
+
+        for step_data in generator_func(
             chapter_title=chapter.title or "Untitled Chapter",
             recent_paragraphs=recent_paragraphs,
             rag_paragraphs=rag_paragraphs,

@@ -269,7 +269,7 @@ const WritingPanel = () => {
                                         >
                                             <div className="p-3">
                                                 <div className="flex items-start justify-between gap-3">
-                                                    <div className="relative">
+                                                    <div className={`relative transition-opacity ${isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
                                                         <button
                                                             type="button"
                                                             onMouseDown={(e) => e.stopPropagation()}
@@ -310,7 +310,7 @@ const WritingPanel = () => {
                                                             e.stopPropagation();
                                                             handleShowSuggestions(node.id);
                                                         }}
-                                                        className="p-1.5 rounded-full text-theme-text-muted hover:text-theme-accent hover:bg-theme-accent/10 transition-colors bg-white/60 backdrop-blur-sm shadow-sm border border-theme-text-muted/10"
+                                                        className={`p-1.5 rounded-full text-theme-text-muted hover:text-theme-accent hover:bg-theme-accent/10 transition-colors bg-white/60 backdrop-blur-sm shadow-sm border border-theme-text-muted/10 transition-opacity ${isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}
                                                         title="Get AI Suggestions"
                                                     >
                                                         <Sparkles size={16} />

@@ -254,6 +254,9 @@ const CustomTextArea = ({
 
     const textareaStyle = {
         ...style,
+        fontFamily: style.fontFamily || 'inherit',
+        fontSize: style.fontSize || 'inherit',
+        lineHeight: style.lineHeight || '1.5',
         color: 'transparent',
         WebkitTextFillColor: 'transparent',
         textShadow: '0 0 0 transparent',
@@ -262,7 +265,8 @@ const CustomTextArea = ({
         whiteSpace: 'pre-wrap',
         overflowWrap: 'break-word',
         position: 'relative',
-        zIndex: 1
+        zIndex: 1,
+        padding: 0
     };
 
     const overlayStyle = {

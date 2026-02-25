@@ -59,7 +59,7 @@ const WritingPanel = () => {
         return nodeType || { label: baseType || 'Narration', color: '#94a3b8' };
     })();
 
-    const handleAddParagraph = async (afterNode = null) => {
+    const handleAddParagraph = async (afterNode = null, { scrollToBottom = true } = {}) => {
         if (!currentProjectId || !currentChapterId) return;
 
         let targetX = 0;
@@ -98,7 +98,7 @@ const WritingPanel = () => {
             setFocusedNodeId(newNode.id);
             setSuggestionTargetId(newNode.id);
             setTimeout(() => {
-                if (scrollRef.current) {
+                if (scrollRef.current && scrollToBottom) {
                     scrollRef.current.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
                 }
                 const textarea = paragraphRefs.current.get(newNode.id);
@@ -228,12 +228,12 @@ const WritingPanel = () => {
                                 return (
                                     <div key={`paragraph-${node.id}`} className="group space-y-2">
                                         <div
-                                            className={`relative flex items-start gap-4 rounded-xl transition-colors ${isActive ? 'ring-1 ring-theme-accent/40 bg-theme-accent/5' : ''}`}
+                                            className={`relative rounded-xl transition-colors ${isActive ? 'ring-1 ring-theme-accent/40 bg-theme-accent/5' : ''}`}
                                             onClick={() => {
                                                 setFocusedNodeId(node.id);
                                             }}
                                         >
-                                            <div className={`flex flex-col items-center gap-2 pt-2 transition-opacity ${isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
+                                            <div className={`absolute left-0 top-2 flex flex-col items-center gap-2 transition-opacity ${isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
                                                 <button
                                                     type="button"
                                                     onClick={(e) => {
@@ -258,14 +258,14 @@ const WritingPanel = () => {
                                                 )}
                                             </div>
 
-                                            <div className="flex-1">
+                                            <div className="pl-12 pr-3 py-2">
                                                 <CustomTextArea
                                                     value={node.data?.content || ''}
                                                     onChange={(e) => {
                                                         setSuggestionTargetId(node.id);
                                                         updateNodeData(node.id, { content: e.target.value });
                                                     }}
-                                                    onEnter={() => handleAddParagraph(node)}
+                                                    onEnter={() => handleAddParagraph(node, { scrollToBottom: false })}
                                                     onFocus={() => {
                                                         setFocusedNodeId(node.id);
                                                     }}
@@ -300,7 +300,7 @@ const WritingPanel = () => {
                                             <div className="flex justify-center">
                                                 <button
                                                     type="button"
-                                                    onClick={() => handleAddParagraph(node)}
+                                                    onClick={() => handleAddParagraph(node, { scrollToBottom: false })}
                                                     className="opacity-0 group-hover:opacity-100 transition-opacity text-[11px] uppercase tracking-widest text-theme-text-muted hover:text-theme-accent"
                                                 >
                                                     + Add another paragraph
@@ -315,7 +315,7 @@ const WritingPanel = () => {
                         {blockCount > 0 && (
                             <div className="flex justify-center mt-12 opacity-0 hover:opacity-100 transition-opacity duration-300">
                                 <button
-                                    onClick={handleAddParagraph}
+                                    onClick={() => handleAddParagraph(null, { scrollToBottom: true })}
                                     className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-sm font-medium text-theme-text-muted shadow-sm hover:text-theme-text transition-colors border border-theme-text-muted/10"
                                 >
                                     + Add another paragraph
@@ -328,6 +328,16 @@ const WritingPanel = () => {
                 {/* Floating action buttons */}
                 {blockCount > 0 && (
                     <div className="absolute bottom-8 right-8 flex flex-col gap-2 z-40">
+                        <button
+                            onClick={() => {
+                                if (scrollRef.current) {
+                                    scrollRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+                                }
+                            }}
+                            className="bg-white/80 backdrop-blur shadow-lg border border-theme-text-muted/10 text-theme-text font-medium text-xs px-4 py-2 rounded-full hover:bg-theme-accent hover:text-white hover:border-theme-accent transition-all flex items-center gap-2"
+                        >
+                            ↑ Scroll to Top
+                        </button>
                         <button
                             onClick={handleScrollToBottom}
                             className="bg-white/80 backdrop-blur shadow-lg border border-theme-text-muted/10 text-theme-text font-medium text-xs px-4 py-2 rounded-full hover:bg-theme-accent hover:text-white hover:border-theme-accent transition-all flex items-center gap-2"

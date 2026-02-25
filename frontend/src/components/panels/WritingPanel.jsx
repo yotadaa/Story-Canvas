@@ -22,6 +22,7 @@ const WritingPanel = () => {
         writingSuggestionsContext,
         fetchWritingSuggestions,
         clearWritingSuggestions,
+        showConfirm,
         project
     } = useStore();
     const [focusedNodeId, setFocusedNodeId] = useState(null);
@@ -155,11 +156,7 @@ const WritingPanel = () => {
         }, 0);
     };
 
-    const handleShowSuggestions = async (nodeIdOverride = null) => {
-        const fallbackId = suggestionTargetId || activeBlock?.id;
-        const targetNodeId = nodeIdOverride || fallbackId;
-        const targetNode = targetNodeId ? orderedChapterNodes.find(n => n.id === targetNodeId) : null;
-        if (!targetNode) return;
+    const runSuggestionFetch = async (targetNode) => {
         const nodeId = Number(targetNode.id);
         if (Number.isNaN(nodeId)) return;
         setFocusedNodeId(targetNode.id);
@@ -167,6 +164,24 @@ const WritingPanel = () => {
         setShowSuggestions(true);
         setShowSuggestionContext(false);
         await fetchWritingSuggestions(nodeId);
+    };
+
+    const handleShowSuggestions = async (nodeIdOverride = null) => {
+        const fallbackId = suggestionTargetId || activeBlock?.id;
+        const targetNodeId = nodeIdOverride || fallbackId;
+        const targetNode = targetNodeId ? orderedChapterNodes.find(n => n.id === targetNodeId) : null;
+        if (!targetNode) return;
+
+        if (writingSuggestionsLoading && suggestionTargetId && suggestionTargetId !== targetNode.id) {
+            showConfirm({
+                title: 'Generate New Suggestion?',
+                message: 'Generating another suggestion will replace the current process. Continue?',
+                onConfirm: () => runSuggestionFetch(targetNode),
+            });
+            return;
+        }
+
+        await runSuggestionFetch(targetNode);
     };
 
     const handleCloseSuggestions = () => {

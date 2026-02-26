@@ -75,6 +75,20 @@ def update_node(
 
     db.commit()
     db.refresh(node)
+
+    # Trigger embedding update if it already had one and content/title changed
+    if node.embedding_vector is not None and (
+        "content" in update_data or "title" in update_data
+    ):
+        try:
+            from ..worker import generate_node_embedding_task
+
+            generate_node_embedding_task.delay(node.id)
+        except Exception as e:
+            print(
+                f"Warning: Failed to queue embedding generation for node {node.id}: {e}"
+            )
+
     return node
 
 

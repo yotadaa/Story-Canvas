@@ -539,7 +539,7 @@ const WritingPanel = () => {
                                                     </div>
 
                                                     {/* Optional Speaker Picker for Dialogue */}
-                                                    {node.type === 'Dialogue' && (
+                                                    {node.type === 'dialogue' && (
                                                         <>
                                                             <div className={`h-3 w-px mx-1 bg-theme-text-muted/30 transition-opacity ${isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`} />
                                                             <div className={`relative transition-opacity ${isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
@@ -602,7 +602,7 @@ const WritingPanel = () => {
                                                     )}
 
                                                     {/* Optional Location Picker for Place */}
-                                                    {node.type === 'Place' && (
+                                                    {node.type === 'place' && (
                                                         <>
                                                             <div className={`h-3 w-px mx-1 bg-theme-text-muted/30 transition-opacity ${isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`} />
                                                             <div className={`relative transition-opacity ${isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>

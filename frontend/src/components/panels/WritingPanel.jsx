@@ -1,6 +1,6 @@
 import React, { useMemo, useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Sparkles, X, Trash2, Brain, ChevronDown, ChevronUp, MessageSquare, Search, BarChart2, CornerDownRight, Layers, Settings2, CheckCircle2, Wand2, AlertTriangle } from 'lucide-react';
+import { Sparkles, X, Trash2, Brain, ChevronDown, ChevronUp, MessageSquare, Search, BarChart2, CornerDownRight, Layers, Settings2, CheckCircle2, Wand2, AlertTriangle, MapPin } from 'lucide-react';
 import CustomTextArea from '../ui/CustomTextArea';
 import CustomSelect from '../ui/CustomSelect';
 import ProjectOnboardingModal from '../modals/ProjectOnboardingModal';
@@ -37,11 +37,15 @@ const WritingPanel = () => {
         showConfirm,
         project,
         showSuggestionsPane: showSuggestions,
-        setShowSuggestionsPane: setShowSuggestions
+        setShowSuggestionsPane: setShowSuggestions,
+        characters,
+        locations
     } = useStore();
     const [focusedNodeId, setFocusedNodeId] = useState(null);
     const [suggestionTargetId, setSuggestionTargetId] = useState(null);
     const [openTypeMenuId, setOpenTypeMenuId] = useState(null);
+    const [openSpeakerMenuId, setOpenSpeakerMenuId] = useState(null);
+    const [openLocationMenuId, setOpenLocationMenuId] = useState(null);
     const [showSuggestionContext, setShowSuggestionContext] = useState(false);
     const [showMinimap, setShowMinimap] = useState(true);
     const [minimapHeight, setMinimapHeight] = useState(0);
@@ -491,6 +495,8 @@ const WritingPanel = () => {
                                             className={`relative rounded-xl transition-colors ${isActive ? 'ring-1 ring-theme-accent/40 bg-theme-accent/5' : ''}`}
                                             onClick={() => {
                                                 setOpenTypeMenuId(null);
+                                                setOpenSpeakerMenuId(null);
+                                                setOpenLocationMenuId(null);
                                                 setSuggestionTargetId(node.id);
                                                 setFocusedNodeId(node.id);
                                             }}
@@ -531,6 +537,135 @@ const WritingPanel = () => {
                                                             </div>
                                                         )}
                                                     </div>
+
+                                                    {/* Optional Speaker Picker for Dialogue */}
+                                                    {node.type === 'Dialogue' && (
+                                                        <>
+                                                            <div className={`h-3 w-px mx-1 bg-theme-text-muted/30 transition-opacity ${isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`} />
+                                                            <div className={`relative transition-opacity ${isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
+                                                                <button
+                                                                    type="button"
+                                                                    onMouseDown={(e) => e.stopPropagation()}
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        setOpenSpeakerMenuId(openSpeakerMenuId === node.id ? null : node.id);
+                                                                    }}
+                                                                    className="text-xs font-bold uppercase tracking-widest text-[#8b5cf6] hover:text-[#7c3aed] transition-colors flex items-center gap-1"
+                                                                >
+                                                                    {node.data?.character_id
+                                                                        ? (characters.find(c => c.id === node.data.character_id)?.name || 'Speaker')
+                                                                        : 'Speaker'}
+                                                                </button>
+                                                                {openSpeakerMenuId === node.id && (
+                                                                    <div
+                                                                        className="absolute left-0 top-full mt-2 w-48 max-h-60 overflow-y-auto rounded-xl bg-white shadow-[0_12px_30px_rgba(0,0,0,0.12)] border border-theme-text-muted/10 z-50"
+                                                                        onMouseDown={(e) => e.stopPropagation()}
+                                                                    >
+                                                                        <div className="sticky top-0 bg-white/90 backdrop-blur-sm p-2 border-b border-theme-text-muted/10">
+                                                                            <span className="text-[10px] font-bold uppercase tracking-widest text-theme-text-muted px-1">Select Speaker</span>
+                                                                        </div>
+                                                                        {characters.length > 0 ? (
+                                                                            characters.map((char) => (
+                                                                                <button
+                                                                                    key={char.id}
+                                                                                    type="button"
+                                                                                    onClick={(e) => {
+                                                                                        e.stopPropagation();
+                                                                                        updateNodeData(node.id, { character_id: char.id });
+                                                                                        setOpenSpeakerMenuId(null);
+                                                                                    }}
+                                                                                    className="w-full text-left px-3 py-2 text-xs font-semibold text-theme-text hover:bg-[#8b5cf6]/10"
+                                                                                >
+                                                                                    {char.name}
+                                                                                </button>
+                                                                            ))
+                                                                        ) : (
+                                                                            <div className="p-3 justify-center items-center">
+                                                                                <span className="text-xs text-theme-text-muted">No characters.</span>
+                                                                            </div>
+                                                                        )}
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={(e) => {
+                                                                                e.stopPropagation();
+                                                                                updateNodeData(node.id, { character_id: null });
+                                                                                setOpenSpeakerMenuId(null);
+                                                                            }}
+                                                                            className="w-full text-left px-3 py-2 text-xs font-semibold text-rose-500 hover:bg-rose-50 border-t border-theme-text-muted/10"
+                                                                        >
+                                                                            Clear Speaker
+                                                                        </button>
+                                                                    </div>
+                                                                )}
+                                                            </div>
+                                                        </>
+                                                    )}
+
+                                                    {/* Optional Location Picker for Place */}
+                                                    {node.type === 'Place' && (
+                                                        <>
+                                                            <div className={`h-3 w-px mx-1 bg-theme-text-muted/30 transition-opacity ${isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`} />
+                                                            <div className={`relative transition-opacity ${isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
+                                                                <button
+                                                                    type="button"
+                                                                    onMouseDown={(e) => e.stopPropagation()}
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        setOpenLocationMenuId(openLocationMenuId === node.id ? null : node.id);
+                                                                    }}
+                                                                    className="text-[10px] font-bold uppercase tracking-widest text-[#10b981] hover:text-[#059669] transition-colors flex items-center gap-1"
+                                                                >
+                                                                    <MapPin size={12} className="shrink-0" />
+                                                                    {node.data?.location_id
+                                                                        ? (locations.find(l => l.id === node.data.location_id)?.name || 'Location')
+                                                                        : 'Location'}
+                                                                </button>
+                                                                {openLocationMenuId === node.id && (
+                                                                    <div
+                                                                        className="absolute left-0 top-full mt-2 w-48 max-h-60 overflow-y-auto rounded-xl bg-white shadow-[0_12px_30px_rgba(0,0,0,0.12)] border border-theme-text-muted/10 z-50"
+                                                                        onMouseDown={(e) => e.stopPropagation()}
+                                                                    >
+                                                                        <div className="sticky top-0 bg-white/90 backdrop-blur-sm p-2 border-b border-theme-text-muted/10">
+                                                                            <span className="text-[10px] font-bold uppercase tracking-widest text-theme-text-muted px-1">Select Location</span>
+                                                                        </div>
+                                                                        {locations.length > 0 ? (
+                                                                            locations.map((loc) => (
+                                                                                <button
+                                                                                    key={loc.id}
+                                                                                    type="button"
+                                                                                    onClick={(e) => {
+                                                                                        e.stopPropagation();
+                                                                                        updateNodeData(node.id, { location_id: loc.id });
+                                                                                        setOpenLocationMenuId(null);
+                                                                                    }}
+                                                                                    className="w-full text-left px-3 py-2 text-xs font-semibold text-theme-text hover:bg-[#10b981]/10"
+                                                                                >
+                                                                                    {loc.name}
+                                                                                </button>
+                                                                            ))
+                                                                        ) : (
+                                                                            <div className="p-3 text-center">
+                                                                                <span className="text-xs text-theme-text-muted">No locations.</span>
+                                                                            </div>
+                                                                        )}
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={(e) => {
+                                                                                e.stopPropagation();
+                                                                                updateNodeData(node.id, { location_id: null });
+                                                                                setOpenLocationMenuId(null);
+                                                                            }}
+                                                                            className="w-full text-left px-3 py-2 text-xs font-semibold text-rose-500 hover:bg-rose-50 border-t border-theme-text-muted/10"
+                                                                        >
+                                                                            Clear Location
+                                                                        </button>
+                                                                    </div>
+                                                                )}
+                                                            </div>
+                                                        </>
+                                                    )}
+
+                                                    <div className="flex-1" />
 
                                                     <div className="flex items-center gap-1">
                                                         <button

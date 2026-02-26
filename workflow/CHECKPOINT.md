@@ -1,37 +1,44 @@
-# Workflow Checkpoint
+# AI Deep Reasoning Pipeline — Development Checkpoint
 
-## Current State
-Phase: Final stabilization of Project Onboarding Wizard and AI Context (RAG) expansions. The core functionality is working and bugs from the recent RAG/Onboarding integration are resolved.
+## What Was Refined & Built in This Session
 
-## Summary of Recent Achievements
-- Fixed critical bugs in the Project Onboarding Wizard regarding payload structure and state management.
-- Improved the Onboarding UI to prevent text overflow and overlapping layouts via robust Tailwind classes.
-- Ensured AI prompts strictly adhere to the author's defined language.
-- Expanded AI Suggestion Context (RAG) to effectively handle "cold start" (empty paragraph) scenarios by injecting project metadata rather than relying strictly on text matching.
-- Auto-generation of Chapter 1 and a starting narration node is now fully integrated into the summary save process.
+Di sesi kali ini, kita merombak arsitektur AI *Suggestion* (Ask AI) menjadi **Deep Reasoning Orchestration Pipeline** yang canggih, presisi, dapat di-debug, dan memperbaiki beberapa bug krusial agar LLM dapat mengonsumsi konteks cerita & instruksi pengguna secara utuh.
 
-## Completed Items (Detailed)
+---
 
-### Project Onboarding Wizard
-- **API & Payload Fixes**: Resolved `AxiosError: 405` by correctly injecting `project_id` into the `/characters/` POST payload. Fixed the character creation payload to correctly nest `role`, `personality`, and `goals` inside the `personality_json` object.
-- **State Management**: Fixed `TypeError: updateProject is not a function` by calling the correct `updateProjectSettings` Zustand store action. Replaced the undefined `fetchCharacters` fallback with `fetchProjectData`.
-- **UI Improvements**: Addressed UI overlaps in `CustomTextArea` (Synopsis) and header descriptions by adding `overflow-y-auto`, `truncate`, and `max-w-xl`.
-- **Starting Narrative**: Integrated logic in `ProjectOnboardingModal.jsx` to automatically create "Chapter 1" and the initial `narration` node using `starting_narrative` output from the AI. Fallbacks to `description` or default text if missing. Addressed `ValidationError` (422) by correcting payload keys to `pos_x` and `pos_y`.
-- **AI Prompt Language Constraints**: Updated AI prompts to firmly instruct the model to match the exact language used in previous Q&A steps.
-- **Max Tokens Issue**: Increased `max_tokens` for the summary LLM request to 2500 to prevent JSON truncation issues when generating detailed properties and character relationships.
+## 🦋 Changes Made
 
-### AI RAG Context Enhancements & "Inspire Me" feature
-- **Issue Identified**: The contextual UI Modal "Inspire Me" failed to display relevant Characters/Locations when the user requested suggestions on an empty paragraph, because the mathematical similarity score was naturally `0`.
-- **AI Router & Service Fixes**:
-  - Unblocked items with a similarity score of `<= 0` from being filtered out in `gather_characters_summary` and `gather_locations_summary`. They are now sorted and the top `limit` are kept, ensuring context isn't blanked out for small projects or empty scenes.
-  - Plumbed `project.title` and `project.description` down from the `suggest_node` and `suggest_chapter_start` FastAPI routers into the `_build_suggestion_prompt` functions to provide macro-level context to the AI.
+### 1. Backend AI Pipeline (`services/ai.py`)
+Meninggalkan pola "single-prompt" usang, kita membangun *6 Cognitive Modules* yang berantai saling meneruskan data (via *SSE Streaming*):
+1. **Language Analyzer** (`🗣️ MessageSquare`): Mengecek *Current Context* & *RAG Story Excerpts* untuk mendeteksi bahasa dan *tone* (misal: "Indonesian formal tone").
+2. **Intent Analyzer** (`🔍 Search`): Menganalisis niat penulis (butuh konflik, narasi, atau dialog).
+3. **Complexity Estimator** (`📊 BarChart2`): Menghitung kompleksitas *context* (jumlah karakter, moral dilemma) untuk menentukan jalur eksekusi: **Light Mode** (cepat) atau **Deep Mode** (lengkap).
+4. **Reasoning Planner** (`🗂 Layers`): Menyusun kerangka *Goal*, *Constraints*, dan *Reasoning Axes*.
+5. **Reasoning Executor** (`⚙️ Settings2`): Secara logis mengeksekusi elaborasi setiap *Reasoning Axes*.
+6. **Validator / Critic** (`✅ CheckCircle2`): Memastikan penalaran selaras dengan niat asli (*Intent*).
+7. **Response Synthesizer** (`✨ Wand2`): Merangkum hasil penalaran ke bentuk persis **3 ide cerita**.
 
-## Known Issues / TODO
-- Needs rigorous end-to-end user flow testing across various project sizes to validate performance limits of the expanded RAG context.
-- Validate the embedding backfill stability on production datasets.
-- Fine-tune character photo upload from Writing panel if any edge cases arise.
+### 2. Bug Fixes & Context Improvements
+- **Fix RAG Context Missing:** Menyelesaikan *dictionary key error* dimana backend mencoba mengambil *key* `content` dari database alih-alih `excerpt` yang benar. Setelah diperbaiki, Language Analyzer mendapatkan teks RAG yang utuh.
+- **Fix AI Suggestions Truncation (`(...)`):**
+  - Meniadakan batasan paksa dengan menghapus *hardcoded string slicing* Python (seperti `[:300]` dan `[:400]`) sehingga konteks diteruskan secara utuh antar-modul.
+  - Menaikkan limit `max_tokens` di seluruh panggilan API LLM (dari 250 menjadi 400-600) agar cerita tidak berhenti di tengah kalimat.
+  - Menghapus contoh format menyesatkan `- End with exactly: 1. ... 2. ...` pada konfigurasi *Synthesizer* yang membingungkan LLM sehingga memberikan *output* titik-titik harfiah.
+- **Custom Instruction Passthrough:** Instruksi tambahan dari pengguna (misal: *"berikan dialog antara elena dan leo"*) kini diteruskan dengan tingkat prioritas absolut (*MUST fulfill*) langsung menuju langkah generatif terakhir (*Synthesizer/Light*). Fitur ini mengalahkan hukum pembatasan "Maksimal 2 kalimat", memastikan hasil akhir sepenuhnya menaati kustomisasi *formatting*.
+- **Detailed Server Logs:** Menginjeksi fitur pencatat log mutakhir (`print` statement) dengan penanda garis lintang pembatas `=====` di berbagai titik eksekusi modul untuk mempermudah deteksi prolehan konteks, niat, analisis bahasa, dsb.
 
-## Next Steps
-- Verify that Phase 4 Polish tasks (Theme Motion Settings, Background Styles) are completely addressed and deployable.
-- Continue monitoring AI suggestion latency with the added project description payloads.
-- Ensure Vite migration build processes flawlessly for production deployment.
+### 3. Frontend UI Upgrades (`WritingPanel.jsx` & Context Modal)
+- **Lucide Icons Edition:** Meninggalkan *icon logic* emoji, dan menggantinya dengan koleksi ikon yang lebih profesional menyesuaikan UI dari `lucide-react`.
+- **Typographic Readability Scale:** Menaikkan ukuran dasar tipografi di jendela **Suggestion Context Modal**. *Font size* dinaikkan setingkat lebih besar (contoh `text-xs` naik menjadi `text-sm`, `text-sm` ke `text-base`) agar mempermudah pengguna membaca *Current Paragraph*, *Recent Paragraphs*, dan cuplikan bacaan (RAG).
+
+---
+
+## 🚀 How to Use & Verify
+
+1. Buka antarmuka aplikasi → buka *project* → navigasikan ke *Writing tab* → cari panel **"Suggestions"** di sisi sebelah kanan.
+2. Centang/aktifkan fitur **⚡ Think** (*Deep Reasoning Mode*).
+3. *(Opsional)* Pada kolom masukan tulisan (*input instruction*), sebutkan instruksi tertulis yang menekan aturan bentuk *output*, contoh: *"berikan full dialog"* atau *"beri dialog panjang argumen Elena vs Leo"*.
+4. Klik **Inspire Me** untuk memicu generator.
+5. Klik komponen pemantauan **Thought Process** / **Thinking...** (warna *violet*) untuk menyaksikan aliran pikiran sistem secara *real-time* dan *transparent*—tahap per tahap. (Siklus: *Language > Intent > Complexity > Planner > Executor > Validator > Synthesizer*).
+6. Buka tombol ikon *mata* / *dokumen* (Sudut atas, **Suggestion Context**) untuk memantau langsung apa bahan bakar *context* RAG yang dilahap oleh LLM sebelum generasi, dengan tipografi yang lebih bersahabat dan terbaca jelas.
+7. Buktikan hasil ide *Suggestions*, cerita seharusnya tidak pernah terpotong acak, dan akan dengan tegas mengikuti pesanan instruksi kustom di atas!

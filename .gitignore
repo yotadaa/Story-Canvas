@@ -5,6 +5,7 @@ __pycache__/
 venv/
 env/
 .env
+outputs/
 
 # Node / React
 node_modules/

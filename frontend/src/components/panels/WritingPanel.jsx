@@ -550,7 +550,7 @@ const WritingPanel = () => {
                                                                         e.stopPropagation();
                                                                         setOpenSpeakerMenuId(openSpeakerMenuId === node.id ? null : node.id);
                                                                     }}
-                                                                    className="text-xs font-bold uppercase tracking-widest text-[#8b5cf6] hover:text-[#7c3aed] transition-colors flex items-center gap-1"
+                                                                    className="text-[10px] font-bold uppercase tracking-widest text-[#8b5cf6] hover:text-[#7c3aed] transition-colors flex items-center gap-1"
                                                                 >
                                                                     {node.data?.character_id
                                                                         ? (characters.find(c => c.id === node.data.character_id)?.name || 'Speaker')
@@ -615,7 +615,7 @@ const WritingPanel = () => {
                                                                     }}
                                                                     className="text-[10px] font-bold uppercase tracking-widest text-[#10b981] hover:text-[#059669] transition-colors flex items-center gap-1"
                                                                 >
-                                                                    <MapPin size={12} className="shrink-0" />
+                                                                    <MapPin size={10} className="shrink-0" />
                                                                     {node.data?.location_id
                                                                         ? (locations.find(l => l.id === node.data.location_id)?.name || 'Location')
                                                                         : 'Location'}

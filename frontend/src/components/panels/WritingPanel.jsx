@@ -45,7 +45,9 @@ const WritingPanel = () => {
     const [suggestionTargetId, setSuggestionTargetId] = useState(null);
     const [openTypeMenuId, setOpenTypeMenuId] = useState(null);
     const [openSpeakerMenuId, setOpenSpeakerMenuId] = useState(null);
+    const [speakerSearchQuery, setSpeakerSearchQuery] = useState('');
     const [openLocationMenuId, setOpenLocationMenuId] = useState(null);
+    const [locationSearchQuery, setLocationSearchQuery] = useState('');
     const [showSuggestionContext, setShowSuggestionContext] = useState(false);
     const [showMinimap, setShowMinimap] = useState(true);
     const [minimapHeight, setMinimapHeight] = useState(0);
@@ -502,7 +504,7 @@ const WritingPanel = () => {
                                             }}
                                         >
                                             <div className="p-3">
-                                                <div className="flex items-start justify-between gap-3">
+                                                <div className="flex items-center justify-between gap-3">
                                                     <div className={`relative transition-opacity ${isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
                                                         <button
                                                             type="button"
@@ -561,11 +563,25 @@ const WritingPanel = () => {
                                                                         className="absolute left-0 top-full mt-2 w-48 max-h-60 overflow-y-auto rounded-xl bg-white shadow-[0_12px_30px_rgba(0,0,0,0.12)] border border-theme-text-muted/10 z-50"
                                                                         onMouseDown={(e) => e.stopPropagation()}
                                                                     >
-                                                                        <div className="sticky top-0 bg-white/90 backdrop-blur-sm p-2 border-b border-theme-text-muted/10">
-                                                                            <span className="text-[10px] font-bold uppercase tracking-widest text-theme-text-muted px-1">Select Speaker</span>
+                                                                        <div className="sticky top-0 bg-white/90 backdrop-blur-sm p-2 border-b border-theme-text-muted/10 space-y-2">
+                                                                            <div className="flex items-center gap-2 bg-theme-text-muted/5 rounded-lg px-2 py-1.5">
+                                                                                <Search size={12} className="text-theme-text-muted/50" />
+                                                                                <input
+                                                                                    type="text"
+                                                                                    autoFocus
+                                                                                    placeholder="Search characters..."
+                                                                                    className="w-full bg-transparent border-none outline-none text-xs text-theme-text placeholder:text-theme-text-muted focus:ring-0 p-0"
+                                                                                    value={speakerSearchQuery}
+                                                                                    onChange={(e) => setSpeakerSearchQuery(e.target.value)}
+                                                                                    onKeyDown={(e) => e.stopPropagation()}
+                                                                                />
+                                                                            </div>
+                                                                            <div className="px-1 pb-1">
+                                                                                <span className="text-[10px] font-bold uppercase tracking-widest text-theme-text-muted">Select Speaker</span>
+                                                                            </div>
                                                                         </div>
-                                                                        {characters.length > 0 ? (
-                                                                            characters.map((char) => (
+                                                                        {characters.filter(c => c.name.toLowerCase().includes(speakerSearchQuery.toLowerCase())).length > 0 ? (
+                                                                            characters.filter(c => c.name.toLowerCase().includes(speakerSearchQuery.toLowerCase())).map((char) => (
                                                                                 <button
                                                                                     key={char.id}
                                                                                     type="button"
@@ -580,21 +596,10 @@ const WritingPanel = () => {
                                                                                 </button>
                                                                             ))
                                                                         ) : (
-                                                                            <div className="p-3 justify-center items-center">
-                                                                                <span className="text-xs text-theme-text-muted">No characters.</span>
+                                                                            <div className="p-3 text-center">
+                                                                                <span className="text-xs text-theme-text-muted">No characters found.</span>
                                                                             </div>
                                                                         )}
-                                                                        <button
-                                                                            type="button"
-                                                                            onClick={(e) => {
-                                                                                e.stopPropagation();
-                                                                                updateNodeData(node.id, { character_id: null });
-                                                                                setOpenSpeakerMenuId(null);
-                                                                            }}
-                                                                            className="w-full text-left px-3 py-2 text-xs font-semibold text-rose-500 hover:bg-rose-50 border-t border-theme-text-muted/10"
-                                                                        >
-                                                                            Clear Speaker
-                                                                        </button>
                                                                     </div>
                                                                 )}
                                                             </div>
@@ -625,11 +630,25 @@ const WritingPanel = () => {
                                                                         className="absolute left-0 top-full mt-2 w-48 max-h-60 overflow-y-auto rounded-xl bg-white shadow-[0_12px_30px_rgba(0,0,0,0.12)] border border-theme-text-muted/10 z-50"
                                                                         onMouseDown={(e) => e.stopPropagation()}
                                                                     >
-                                                                        <div className="sticky top-0 bg-white/90 backdrop-blur-sm p-2 border-b border-theme-text-muted/10">
-                                                                            <span className="text-[10px] font-bold uppercase tracking-widest text-theme-text-muted px-1">Select Location</span>
+                                                                        <div className="sticky top-0 bg-white/90 backdrop-blur-sm p-2 border-b border-theme-text-muted/10 space-y-2">
+                                                                            <div className="flex items-center gap-2 bg-theme-text-muted/5 rounded-lg px-2 py-1.5">
+                                                                                <Search size={12} className="text-theme-text-muted/50" />
+                                                                                <input
+                                                                                    type="text"
+                                                                                    autoFocus
+                                                                                    placeholder="Search locations..."
+                                                                                    className="w-full bg-transparent border-none outline-none text-xs text-theme-text placeholder:text-theme-text-muted focus:ring-0 p-0"
+                                                                                    value={locationSearchQuery}
+                                                                                    onChange={(e) => setLocationSearchQuery(e.target.value)}
+                                                                                    onKeyDown={(e) => e.stopPropagation()}
+                                                                                />
+                                                                            </div>
+                                                                            <div className="px-1 pb-1">
+                                                                                <span className="text-[10px] font-bold uppercase tracking-widest text-theme-text-muted">Select Location</span>
+                                                                            </div>
                                                                         </div>
-                                                                        {locations.length > 0 ? (
-                                                                            locations.map((loc) => (
+                                                                        {locations.filter(l => l.name.toLowerCase().includes(locationSearchQuery.toLowerCase())).length > 0 ? (
+                                                                            locations.filter(l => l.name.toLowerCase().includes(locationSearchQuery.toLowerCase())).map((loc) => (
                                                                                 <button
                                                                                     key={loc.id}
                                                                                     type="button"
@@ -645,20 +664,9 @@ const WritingPanel = () => {
                                                                             ))
                                                                         ) : (
                                                                             <div className="p-3 text-center">
-                                                                                <span className="text-xs text-theme-text-muted">No locations.</span>
+                                                                                <span className="text-xs text-theme-text-muted">No locations found.</span>
                                                                             </div>
                                                                         )}
-                                                                        <button
-                                                                            type="button"
-                                                                            onClick={(e) => {
-                                                                                e.stopPropagation();
-                                                                                updateNodeData(node.id, { location_id: null });
-                                                                                setOpenLocationMenuId(null);
-                                                                            }}
-                                                                            className="w-full text-left px-3 py-2 text-xs font-semibold text-rose-500 hover:bg-rose-50 border-t border-theme-text-muted/10"
-                                                                        >
-                                                                            Clear Location
-                                                                        </button>
                                                                     </div>
                                                                 )}
                                                             </div>

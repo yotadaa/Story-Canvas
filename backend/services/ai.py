@@ -275,6 +275,16 @@ def suggest_next(
     if not client:
         return FALLBACK_SUGGESTIONS
 
+    # Inject dynamic instruction based on node content
+    base_instruction = (
+        "Refine or rewrite the current paragraph based on the previous paragraph."
+        if context and context.strip()
+        else "Continue the story from the previous paragraph."
+    )
+    instruction = (
+        f"{base_instruction}\n{instruction}" if instruction else base_instruction
+    )
+
     recent_paragraphs = recent_paragraphs or []
     rag_paragraphs = rag_paragraphs or []
     story_paragraphs = story_paragraphs or []
@@ -889,6 +899,16 @@ def suggest_next_thinking(
     characters = characters or []
     locations = locations or []
 
+    # Inject dynamic instruction based on node content
+    base_instruction = (
+        "Refine or rewrite the current paragraph based on the previous paragraph."
+        if context and context.strip()
+        else "Continue the story from the previous paragraph."
+    )
+    instruction = (
+        f"{base_instruction}\n{instruction}" if instruction else base_instruction
+    )
+
     # Build a robust language reference combining all available context
     ref_parts = []
     if context.strip():
@@ -1086,6 +1106,7 @@ def suggest_next_thinking(
 
 # ── Chapter variant (same pipeline, adapted context) ──────────────────────────
 
+
 def suggest_next_complex(
     context: str,
     recent_paragraphs: Optional[List[Dict[str, Any]]] = None,
@@ -1106,6 +1127,16 @@ def suggest_next_complex(
     story_paragraphs = story_paragraphs or []
     characters = characters or []
     locations = locations or []
+
+    # Inject dynamic instruction based on node content
+    base_instruction = (
+        "Refine or rewrite the current paragraph based on the previous paragraph."
+        if context and context.strip()
+        else "Continue the story from the previous paragraph."
+    )
+    instruction = (
+        f"{base_instruction}\n{instruction}" if instruction else base_instruction
+    )
 
     # Build a robust language reference combining all available context
     ref_parts = []
@@ -1157,7 +1188,9 @@ def suggest_next_complex(
     yield _step("context_evaluator", "Context Evaluator", "")
     try:
         rag_text_block = "\n".join([p.get("excerpt", "") for p in rag_paragraphs])
-        context_eval_text = _run_complex_context_evaluator(intent_text, rag_text_block, context, detected_language)
+        context_eval_text = _run_complex_context_evaluator(
+            intent_text, rag_text_block, context, detected_language
+        )
     except Exception as e:
         yield _step("context_evaluator", "Context Evaluator", f"⚠ Error: {e}")
         context_eval_text = "Focus on advancing the immediate scene."
@@ -1166,7 +1199,9 @@ def suggest_next_complex(
     # 4. Psychological Analyzer
     yield _step("psychology_analyzer", "Psychological Analyzer", "")
     try:
-        psycho_text = _run_complex_psychological_analyzer(context_eval_text, detected_language)
+        psycho_text = _run_complex_psychological_analyzer(
+            context_eval_text, detected_language
+        )
     except Exception as e:
         yield _step("psychology_analyzer", "Psychological Analyzer", f"⚠ Error: {e}")
         psycho_text = "Internal tension rises."
@@ -1184,7 +1219,9 @@ def suggest_next_complex(
     # 6. Narrative Planner
     yield _step("narrative_planner", "Narrative Planner", "")
     try:
-        planner_text = _run_complex_narrative_planner(context_eval_text, psycho_text, conflict_text, detected_language)
+        planner_text = _run_complex_narrative_planner(
+            context_eval_text, psycho_text, conflict_text, detected_language
+        )
     except Exception as e:
         yield _step("narrative_planner", "Narrative Planner", f"⚠ Error: {e}")
         planner_text = "Proceed with caution."
@@ -1207,7 +1244,11 @@ def suggest_next_complex(
         # We pass the full complex reasoning to the synthesizer as "execution_text"
         full_complex_reasoning = f"Context Eval:\n{context_eval_text}\n\nPsycho:\n{psycho_text}\n\nConflict:\n{conflict_text}\n\nPlanner:\n{planner_text}"
         final_ideas = _run_synthesizer(
-            intent_text, full_complex_reasoning, validation_text, detected_language, instruction
+            intent_text,
+            full_complex_reasoning,
+            validation_text,
+            detected_language,
+            instruction,
         )
     except Exception as e:
         yield _step("synthesizer", "Response Synthesizer", f"⚠ Synthesis error: {e}")
@@ -1270,7 +1311,6 @@ def suggest_chapter_start_complex(
         project_title=project_title,
         project_description=project_description,
     )
-
 
 
 def suggest_chapter_start_thinking(

@@ -13,12 +13,12 @@ import SettingsPanel from '../components/panels/SettingsPanel';
 import WritingPanel from '../components/panels/WritingPanel';
 import useStore from '../store/useStore';
 import { PROJECT_TAB_IDS } from '../utils/projectTabs';
-import { ChevronLeft, Download, Share2, UserIcon, LogOut, Sliders } from 'lucide-react';
+import { ChevronLeft, Download, Share2, UserIcon, LogOut, Sliders, Sparkles } from 'lucide-react';
 
 const ProjectWorkspace = () => {
     const { projectId, tab } = useParams();
     const navigate = useNavigate();
-    const { fetchProjectData, activeTab, setActiveTab, logout, project, showSuggestionsPane } = useStore();
+    const { fetchProjectData, activeTab, setActiveTab, logout, project, showSuggestionsPane, setShowSuggestionsPane } = useStore();
     const [showProfileMenu, setShowProfileMenu] = useState(false);
     const [isHeaderHidden, setIsHeaderHidden] = useState(false);
     const [showSidebar, setShowSidebar] = useState(true);
@@ -165,6 +165,18 @@ const ProjectWorkspace = () => {
 
                             <div className="h-6 w-px bg-gray-200 mx-1" />
 
+                            {/* Floating Suggestion Button when Header is Visible */}
+                            {activeTab === 'writing' && !showSuggestionsPane && (
+                                <button
+                                    onClick={() => setShowSuggestionsPane(true)}
+                                    className="absolute right-6 top-[calc(100%+24px)] z-40 bg-white/80 backdrop-blur border border-theme-text-muted/10 shadow-lg rounded-full px-3 py-2 text-xs font-semibold text-theme-text-muted hover:text-theme-accent hover:border-theme-accent/30 transition-colors flex items-center gap-2"
+                                    title="Open Suggestions"
+                                >
+                                    <Sparkles size={14} className="text-theme-accent" />
+                                    Suggestions
+                                </button>
+                            )}
+
                             <button
                                 onClick={() => setIsHeaderHidden(true)}
                                 className="text-theme-text-muted hover:text-theme-text p-1.5 hover:bg-white/10 rounded-lg transition-all"
@@ -199,6 +211,16 @@ const ProjectWorkspace = () => {
                                 animate={{ y: 0, opacity: 1 }}
                                 className="flex items-center gap-3"
                             >
+                                {/* Grouped Suggestion Button when Header is Hidden */}
+                                {activeTab === 'writing' && !showSuggestionsPane && (
+                                    <button
+                                        onClick={() => setShowSuggestionsPane(true)}
+                                        className="h-10 px-4 bg-theme-node backdrop-blur-md rounded-xl shadow-lg border border-white/20 text-[10px] font-bold text-theme-text-muted hover:text-theme-accent transition-all hover:scale-105 flex items-center gap-2 theme-panel"
+                                    >
+                                        <Sparkles size={14} className="text-theme-accent" />
+                                        SUGGESTIONS
+                                    </button>
+                                )}
                                 <button
                                     onClick={() => setIsHeaderHidden(false)}
                                     className="h-10 px-4 bg-theme-node backdrop-blur-md rounded-xl shadow-lg border border-white/20 text-[10px] font-bold text-theme-text-muted hover:text-theme-accent transition-all hover:scale-105 flex items-center gap-2 theme-panel"

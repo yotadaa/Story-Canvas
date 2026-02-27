@@ -162,7 +162,7 @@ def _build_suggestion_prompt(
         "Instructions: Provide 3 fresh story continuation ideas for ONLY the current paragraph. "
         "Make each idea no longer than two sentences, keep them distinct, and format them as a numbered list (1., 2., 3.). "
         "Do NOT quote or reuse sentences from the Recent paragraphs or Relevant passages; use them only as background understanding. "
-        "IMPORTANT: Write the ideas in the exact same language used in the Story context (e.g. if the context is in Indonesian, write in Indonesian)."
+        "CRITICAL: <output_language>{language}</output_language>"
     )
 
     return "\n\n".join(sections)
@@ -235,7 +235,7 @@ def _build_chapter_starter_prompt(
         "Instructions: Provide 3 fresh, compelling ideas for the FIRST paragraph of this new chapter. "
         "Each idea should immediately hook the reader, setting the scene or diving into action. "
         "Make each idea no longer than two sentences, keep them distinct, and format them as a numbered list (1., 2., 3.). "
-        "IMPORTANT: Write the ideas in the exact same language used in the provided context (e.g. if Indonesian, write in Indonesian)."
+        "CRITICAL: <output_language>{language}</output_language>"
     )
 
 
@@ -418,18 +418,19 @@ def _run_language_analyzer(language_ref: str) -> str:
 _INTENT_SYSTEM = (
     "You are an expert narrative analyst. "
     "Analyse the given story context and determine the writer's intent. "
-    "Be concise."
+    "Output ONLY a valid JSON object, no markdown formatting."
 )
 
 _INTENT_TEMPLATE = (
-    "Given this story context, analyse the writing task in 3-5 sentences. "
+    "Given this story context, analyse the writing task. "
     "Identify:\n"
-    "- Primary intent (e.g. build tension, develop character, advance plot)\n"
-    "- Key narrative dimensions involved (e.g. character motivation, moral dilemma, world-building)\n"
-    "- Expected output depth: low / medium / high\n\n"
+    '- "intent": Primary intent (e.g., character_development, escalation, world_building, exposition)\n'
+    '- "focus": Key narrative dimensions involved (e.g., moral_dilemma, hidden_agenda)\n'
+    '- "depth": Expected output depth (low, medium, or high)\n\n'
     "Context:\n{context}\n\n"
-    "CRITICAL: Write your analysis in the following language: {language}\n"
-    "Write only the analysis, no extra commentary."
+    "CRITICAL: <output_language>{language}</output_language>\n\n"
+    "Example Output:\n"
+    '{"intent": "escalation", "focus": "betrayal_reveal", "depth": "high"}'
 )
 
 
@@ -453,8 +454,8 @@ def _run_intent_analyzer(
             {"role": "system", "content": _INTENT_SYSTEM},
             {"role": "user", "content": prompt},
         ],
-        temperature=0.3,
-        max_tokens=400,
+        temperature=0.2,  # Lower temp for JSON output
+        response_format={"type": "json_object"},
     )
     return resp.choices[0].message.content.strip()
 
@@ -538,93 +539,104 @@ def _estimate_complexity(
     }
 
 
-# ── Module 3: Reasoning Planner ───────────────────────────────────────────────
+# ── Module 3/4: State Tracker & Narrative Decision (Collapse Layer Strategy) ──
 
-_PLANNER_SYSTEM = (
-    "You are a narrative reasoning planner. "
-    "Your only job is to define a minimal, focused reasoning structure — "
-    "NOT to generate the story continuation ideas themselves. "
-    "Be concise and bounded."
+_STATE_TRACKER_SYSTEM = (
+    "You are a state tracker. Your job is to extract the current underlying narrative state before any new action occurs. "
+    "Output ONLY a valid JSON object, no markdown formatting."
 )
 
-_PLANNER_TEMPLATE = (
-    "You are planning how to reason about a story continuation task.\n\n"
-    "Intent analysis:\n{intent}\n\n"
-    "Story context (brief):\n{context}\n\n"
-    "Define the reasoning plan:\n"
-    "- GOAL: Single sentence describing what the story continuation must achieve.\n"
-    "- CONSTRAINTS: 2-3 specific narrative constraints (tone, character arcs, continuity).\n"
-    "- AXES: 2-4 reasoning axes to explore (e.g. 'Character X's decision point', "
-    "'Moral consequence of action Y'). Each axis is ONE line.\n\n"
-    "Keep the plan minimal and purposeful. Do not write any story content.\n"
-    "CRITICAL: Write your plan in the following language: {language}"
+_STATE_TRACKER_TEMPLATE = (
+    "Analyze the story context and extract the CURRENT narrative state.\n\n"
+    "Story Context:\n{context}\n\n"
+    "Extract:\n"
+    '- "tension": Float from 0.0 (calm) to 1.0 (climax)\n'
+    '- "character_dynamics": Key relationships and their current standing (e.g., "trust_elena_leo: fragile")\n'
+    '- "unresolved_threads": List of 1-3 active mysteries, conflicts, or goals\n\n'
+    "CRITICAL: <output_language>{language}</output_language>\n\n"
+    "Example Output:\n"
+    '{"tension": 0.6, "character_dynamics": "Elara suspects betrayal", "unresolved_threads": ["Who sent the letter?"]}'
 )
 
 
-def _run_reasoning_planner(
+def _run_state_tracker(context: str, detected_language: str) -> str:
+    ctx_excerpt = context.strip()[:1000] if context else "(no context)"
+    prompt = _STATE_TRACKER_TEMPLATE.format(
+        context=ctx_excerpt, language=detected_language
+    )
+    print(f"\n\n{'='*50}\n[DEBUG] STATE TRACKER PROMPT:\n{prompt}\n{'='*50}\n\n")
+    resp = client.chat.completions.create(
+        model=SUGGEST_MODEL,
+        messages=[
+            {"role": "system", "content": _STATE_TRACKER_SYSTEM},
+            {"role": "user", "content": prompt},
+        ],
+        temperature=0.1,
+        response_format={"type": "json_object"},
+    )
+    return resp.choices[0].message.content.strip()
+
+
+_NARRATIVE_DECISION_SYSTEM = (
+    "You are an elite narrative decision maker. Your job is to look at the current state and intent, "
+    "and plot 3 distinct micro-paths forward. You MUST choose ONE best path that changes the state. "
+    "Output ONLY a valid JSON object."
+)
+
+_NARRATIVE_DECISION_TEMPLATE = (
+    "Given the Intent and Before State, decide how the story progresses.\n\n"
+    "Intent:\n{intent}\n\n"
+    "Before State:\n{state}\n\n"
+    "RAG Lore Context (If any):\n{rag_context}\n\n"
+    "Current Story Context:\n{context}\n\n"
+    "Step 1: Generate 3 short narrative directions (e.g., Escalation, Emotional Reveal, Delay).\n"
+    "Step 2: Evaluate which one drives the story forward best based on the Intent.\n"
+    "Step 3: Choose ONE path.\n"
+    "Step 4: Predict the 'After State' (how the tension, dynamics, or threads change) if this path is taken.\n\n"
+    "CRITICAL: <output_language>{language}</output_language>\n\n"
+    "Expected JSON Format:\n"
+    "{\n"
+    '  "options": ["path A", "path B", "path C"],\n'
+    '  "chosen_path": "The best path...",\n'
+    '  "after_state": {\n'
+    '    "tension": 0.8,\n'
+    '    "character_dynamics": "...",\n'
+    '    "resolved_threads": ["..."]\n'
+    "  }\n"
+    "}"
+)
+
+
+def _run_complex_narrative_decision(
     intent_text: str,
+    state_text: str,
+    rag_context: str,
     context: str,
     detected_language: str,
 ) -> str:
-    ctx_excerpt = context.strip()[:600] if context else "(no context)"
-    prompt = _PLANNER_TEMPLATE.format(
-        intent=intent_text, context=ctx_excerpt, language=detected_language
+    ctx_excerpt = context.strip()[:1000] if context else "(no context)"
+    rag_excerpt = rag_context.strip()[:1000] if rag_context else "(no rag context)"
+    prompt = _NARRATIVE_DECISION_TEMPLATE.format(
+        intent=intent_text,
+        state=state_text,
+        rag_context=rag_excerpt,
+        context=ctx_excerpt,
+        language=detected_language,
     )
-    print(f"\n\n{'='*50}\n[DEBUG] REASONING PLANNER PROMPT:\n{prompt}\n{'='*50}\n\n")
+    print(f"\n\n{'='*50}\n[DEBUG] NARRATIVE DECISION PROMPT:\n{prompt}\n{'='*50}\n\n")
     resp = client.chat.completions.create(
         model=SUGGEST_MODEL,
         messages=[
-            {"role": "system", "content": _PLANNER_SYSTEM},
+            {"role": "system", "content": _NARRATIVE_DECISION_SYSTEM},
             {"role": "user", "content": prompt},
         ],
-        temperature=0.4,
-        max_tokens=400,
+        temperature=0.6,
+        response_format={"type": "json_object"},
     )
     return resp.choices[0].message.content.strip()
 
 
-# ── Module 4: Reasoning Executor ──────────────────────────────────────────────
-
-_EXECUTOR_SYSTEM = (
-    "You are a narrative reasoning executor. "
-    "Given a reasoning plan, reason through each axis clearly and causally. "
-    "Focus on logic, character motivation, and narrative consequence. "
-    "Do NOT write the final story suggestions — only reason."
-)
-
-_EXECUTOR_TEMPLATE = (
-    "Reason through each axis in the plan below. "
-    "For each axis, provide 2-3 sentences of focused causal reasoning.\n\n"
-    "Reasoning plan:\n{plan}\n\n"
-    "Story context:\n{context}\n\n"
-    "Reason through each axis. Keep reasoning bounded and causal — avoid elaboration.\n"
-    "CRITICAL: Write your reasoning in the following language: {language}"
-)
-
-
-def _run_reasoning_executor(
-    plan_text: str,
-    context: str,
-    detected_language: str,
-) -> str:
-    ctx_excerpt = context.strip()[:500] if context else "(no context)"
-    prompt = _EXECUTOR_TEMPLATE.format(
-        plan=plan_text, context=ctx_excerpt, language=detected_language
-    )
-    print(f"\n\n{'='*50}\n[DEBUG] REASONING EXECUTOR PROMPT:\n{prompt}\n{'='*50}\n\n")
-    resp = client.chat.completions.create(
-        model=SUGGEST_MODEL,
-        messages=[
-            {"role": "system", "content": _EXECUTOR_SYSTEM},
-            {"role": "user", "content": prompt},
-        ],
-        temperature=0.5,
-        max_tokens=500,
-    )
-    return resp.choices[0].message.content.strip()
-
-
-# ── Module 5: Validator / Critic ──────────────────────────────────────────────
+# ── Module 5: Validator / Critic (Standard) ───────────────────────────────
 
 _VALIDATOR_SYSTEM = (
     "You are a narrative reasoning critic. "
@@ -643,7 +655,7 @@ _VALIDATOR_TEMPLATE = (
     "3. Is the depth appropriate (not too shallow, not overthinking)?\n\n"
     "Output: A brief validation report (3-5 lines) with any corrections needed. "
     "If reasoning is sound, confirm it.\n"
-    "CRITICAL: Write your validation in the following language: {language}"
+    "CRITICAL: <output_language>{language}</output_language>"
 )
 
 
@@ -672,6 +684,52 @@ def _run_validator(
     return resp.choices[0].message.content.strip()
 
 
+# ── Module 5: Validator / Critic (State Delta Check) ──────────────────────────
+
+_STATE_DELTA_VALIDATOR_SYSTEM = (
+    "You are a narrative state critic. "
+    "Your job is to validate if the chosen narrative path actually moves the story forward. "
+    "Check the delta between BEFORE and AFTER states."
+)
+
+_STATE_DELTA_VALIDATOR_TEMPLATE = (
+    "Review the proposed narrative decision delta.\n\n"
+    "Before State:\n{state}\n\n"
+    "Chosen Path & After State:\n{decision}\n\n"
+    "Validate:\n"
+    "1. Did the tension change meaningfully?\n"
+    "2. Did character dynamics shift?\n"
+    "3. Is the story moving forward or just summarizing?\n\n"
+    "Output: A brief validation report (3-5 lines). If the state delta is flat (no change), recommend injecting more conflict or reveals.\n"
+    "CRITICAL: <output_language>{language}</output_language>"
+)
+
+
+def _run_state_delta_validator(
+    state_text: str,
+    decision_text: str,
+    detected_language: str,
+) -> str:
+    prompt = _STATE_DELTA_VALIDATOR_TEMPLATE.format(
+        state=state_text,
+        decision=decision_text,
+        language=detected_language,
+    )
+    print(
+        f"\n\n{'='*50}\n[DEBUG] STATE DELTA VALIDATOR PROMPT:\n{prompt}\n{'='*50}\n\n"
+    )
+    resp = client.chat.completions.create(
+        model=SUGGEST_MODEL,
+        messages=[
+            {"role": "system", "content": _STATE_DELTA_VALIDATOR_SYSTEM},
+            {"role": "user", "content": prompt},
+        ],
+        temperature=0.3,
+        max_tokens=300,
+    )
+    return resp.choices[0].message.content.strip()
+
+
 # ── Module 6: Response Synthesizer ───────────────────────────────────────────
 
 _SYNTHESIZER_SYSTEM = (
@@ -690,8 +748,8 @@ _SYNTHESIZER_TEMPLATE = (
     "- Each idea: max 2 sentences (UNLESS the author requested a specific format like dialogue, then write as much as needed to fulfill the format).\n"
     "- Ideas must be distinct from each other\n"
     "- No reasoning or explanation — only the ideas\n"
-    "- CRITICAL: Write ALL ideas in exactly this language/tone: {language}\n"
-    "- Start the section with exactly:\nIDEAS:"
+    "- Start the section with exactly:\nIDEAS:\n\n"
+    "CRITICAL: <output_language>{language}</output_language>"
 )
 
 
@@ -725,7 +783,6 @@ def _run_synthesizer(
         max_tokens=600,
     )
     full = resp.choices[0].message.content.strip()
-    # Parse IDEAS section
     import re as _re
 
     split = _re.split(r"\nIDEAS\s*:\s*\n", full, maxsplit=1, flags=_re.IGNORECASE)
@@ -750,7 +807,7 @@ _LIGHT_TEMPLATE = (
     "Story Content:\n{context}\n\n"
     "{instruction_block}"
     "Reason briefly (3-5 sentences), then start a new section with:\nIDEAS:\n\n"
-    "CRITICAL: Write your reasoning and ALL ideas in exactly this language/tone: {language}"
+    "CRITICAL: <output_language>{language}</output_language>"
 )
 
 
@@ -760,7 +817,6 @@ def _run_light_reasoning(
     detected_language: str,
     instruction: Optional[str] = None,
 ) -> tuple:
-    """Returns (reasoning_text, ideas_list)."""
     import re as _re
 
     instr_block = (
@@ -794,79 +850,6 @@ def _run_light_reasoning(
         or FALLBACK_SUGGESTIONS
     )
     return reasoning, ideas
-
-
-# ── Complex Mode: Cognitive Modules ───────────────────────────────────────────
-
-
-def _run_complex_context_evaluator(
-    intent_text: str, rag_context: str, context: str, detected_language: str
-) -> str:
-    system = "You are a narrative context evaluator. Establish the scene goal and select relevant RAG context."
-    prompt = f"Task Intent:\n{intent_text}\n\nRAG Context:\n{rag_context}\n\nCurrent Story:\n{context}\n\n1. Define the narrative goal for the next paragraph (1-2 sentences).\n2. Identify specific necessary details from the RAG context (1-2 sentences).\nCRITICAL: Write in {detected_language}."
-    print(f"\n\n{'='*50}\n[DEBUG] COMPLEX CONTEXT EVAL PROMPT:\n{prompt}\n{'='*50}\n\n")
-    resp = client.chat.completions.create(
-        model=SUGGEST_MODEL,
-        messages=[
-            {"role": "system", "content": system},
-            {"role": "user", "content": prompt},
-        ],
-        temperature=0.4,
-        max_tokens=300,
-    )
-    return resp.choices[0].message.content.strip()
-
-
-def _run_complex_psychological_analyzer(
-    goal_context: str, detected_language: str
-) -> str:
-    system = "You are a psychological narrative architect. Predict emotional shifts and decide narrative focus."
-    prompt = f"Scene Goal & Context:\n{goal_context}\n\n1. What is the primary narrative focus for this exact moment? (1 sentence)\n2. Describe the micro-emotional shift expected? (1 sentence)\nCRITICAL: Write in {detected_language}."
-    print(f"\n\n{'='*50}\n[DEBUG] COMPLEX PSYCHO PROMPT:\n{prompt}\n{'='*50}\n\n")
-    resp = client.chat.completions.create(
-        model=SUGGEST_MODEL,
-        messages=[
-            {"role": "system", "content": system},
-            {"role": "user", "content": prompt},
-        ],
-        temperature=0.5,
-        max_tokens=300,
-    )
-    return resp.choices[0].message.content.strip()
-
-
-def _run_complex_conflict_director(psycho_context: str, detected_language: str) -> str:
-    system = "You are a conflict and pacing director. Decide conflict progression and what to reveal/conceal."
-    prompt = f"Narrative Focus & Emotion:\n{psycho_context}\n\n1. How does the conflict progress here? (1-2 sentences)\n2. What specific info is revealed to the reader, and what is kept hidden? (1-2 sentences)\nCRITICAL: Write in {detected_language}."
-    print(f"\n\n{'='*50}\n[DEBUG] COMPLEX CONFLICT PROMPT:\n{prompt}\n{'='*50}\n\n")
-    resp = client.chat.completions.create(
-        model=SUGGEST_MODEL,
-        messages=[
-            {"role": "system", "content": system},
-            {"role": "user", "content": prompt},
-        ],
-        temperature=0.5,
-        max_tokens=300,
-    )
-    return resp.choices[0].message.content.strip()
-
-
-def _run_complex_narrative_planner(
-    goal: str, psycho: str, conflict: str, detected_language: str
-) -> str:
-    system = "You are a narrative director. Synthesize reasoning into a clear narrative direction."
-    prompt = f"Context:\n{goal}\n\nPsychology:\n{psycho}\n\nConflict/Pacing:\n{conflict}\n\nProvide a unified, concrete narrative direction (2-3 sentences max) for the writer.\nCRITICAL: Write in {detected_language}."
-    print(f"\n\n{'='*50}\n[DEBUG] COMPLEX PLANNER PROMPT:\n{prompt}\n{'='*50}\n\n")
-    resp = client.chat.completions.create(
-        model=SUGGEST_MODEL,
-        messages=[
-            {"role": "system", "content": system},
-            {"role": "user", "content": prompt},
-        ],
-        temperature=0.4,
-        max_tokens=300,
-    )
-    return resp.choices[0].message.content.strip()
 
 
 # ── Main Orchestrator ─────────────────────────────────────────────────────────
@@ -1184,65 +1167,45 @@ def suggest_next_complex(
         intent_text = "Generate story continuation."
     yield _step("intent_analyzer", "Intent Analyzer", intent_text)
 
-    # 3. Context Evaluator
-    yield _step("context_evaluator", "Context Evaluator", "")
+    # 3. State Tracker
+    yield _step("state_tracker", "State Tracker", "")
+    try:
+        before_state = _run_state_tracker(context, detected_language)
+    except Exception as e:
+        yield _step("state_tracker", "State Tracker", f"⚠ Error: {e}")
+        before_state = '{"tension": 0.5, "character_dynamics": "unknown", "unresolved_threads": []}'
+    yield _step("state_tracker", "State Tracker", before_state)
+
+    # 4. Narrative Decision Step (Branching & Collapsing)
+    yield _step("narrative_decision", "Narrative Decision", "")
     try:
         rag_text_block = "\n".join([p.get("excerpt", "") for p in rag_paragraphs])
-        context_eval_text = _run_complex_context_evaluator(
-            intent_text, rag_text_block, context, detected_language
+        decision_text = _run_complex_narrative_decision(
+            intent_text, before_state, rag_text_block, context, detected_language
         )
     except Exception as e:
-        yield _step("context_evaluator", "Context Evaluator", f"⚠ Error: {e}")
-        context_eval_text = "Focus on advancing the immediate scene."
-    yield _step("context_evaluator", "Context Evaluator", context_eval_text)
+        yield _step("narrative_decision", "Narrative Decision", f"⚠ Error: {e}")
+        decision_text = (
+            '{"options": [], "chosen_path": "Proceed with caution.", "after_state": {}}'
+        )
+    yield _step("narrative_decision", "Narrative Decision", decision_text)
 
-    # 4. Psychological Analyzer
-    yield _step("psychology_analyzer", "Psychological Analyzer", "")
+    # 5. Validator (State Delta Check)
+    yield _step("validator", "State Delta Validator", "")
     try:
-        psycho_text = _run_complex_psychological_analyzer(
-            context_eval_text, detected_language
+        validation_text = _run_state_delta_validator(
+            before_state, decision_text, detected_language
         )
     except Exception as e:
-        yield _step("psychology_analyzer", "Psychological Analyzer", f"⚠ Error: {e}")
-        psycho_text = "Internal tension rises."
-    yield _step("psychology_analyzer", "Psychological Analyzer", psycho_text)
+        validation_text = "✓ Narrative delta appears valid."
+    yield _step("validator", "State Delta Validator", validation_text)
 
-    # 5. Conflict Director
-    yield _step("conflict_director", "Conflict Director", "")
-    try:
-        conflict_text = _run_complex_conflict_director(psycho_text, detected_language)
-    except Exception as e:
-        yield _step("conflict_director", "Conflict Director", f"⚠ Error: {e}")
-        conflict_text = "Conflict escalates."
-    yield _step("conflict_director", "Conflict Director", conflict_text)
-
-    # 6. Narrative Planner
-    yield _step("narrative_planner", "Narrative Planner", "")
-    try:
-        planner_text = _run_complex_narrative_planner(
-            context_eval_text, psycho_text, conflict_text, detected_language
-        )
-    except Exception as e:
-        yield _step("narrative_planner", "Narrative Planner", f"⚠ Error: {e}")
-        planner_text = "Proceed with caution."
-    yield _step("narrative_planner", "Narrative Planner", planner_text)
-
-    # 7. Validator / Critic
-    yield _step("validator", "Validator / Critic", "")
-    try:
-        # Reusing the existing validator
-        validation_text = _run_validator(
-            intent_text, planner_text, conflict_text, detected_language
-        )
-    except Exception as e:
-        validation_text = "✓ Complex reasoning appears complete."
-    yield _step("validator", "Validator / Critic", validation_text)
-
-    # 8. Response Synthesizer
+    # 6. Response Synthesizer
     yield _step("synthesizer", "Response Synthesizer", "")
     try:
-        # We pass the full complex reasoning to the synthesizer as "execution_text"
-        full_complex_reasoning = f"Context Eval:\n{context_eval_text}\n\nPsycho:\n{psycho_text}\n\nConflict:\n{conflict_text}\n\nPlanner:\n{planner_text}"
+        full_complex_reasoning = (
+            f"Before State:\n{before_state}\n\nNarrative Decision:\n{decision_text}"
+        )
         final_ideas = _run_synthesizer(
             intent_text,
             full_complex_reasoning,

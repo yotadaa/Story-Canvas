@@ -37,6 +37,17 @@ def create_node(
     db.add(new_node)
     db.commit()
     db.refresh(new_node)
+
+    # Trigger Async Tasks globally
+    try:
+        from ..worker import generate_node_graph_task, generate_node_embedding_task
+
+        if new_node.content or new_node.title:
+            generate_node_embedding_task.delay(new_node.id)
+            generate_node_graph_task.delay(new_node.id)
+    except Exception as e:
+        print(f"Warning: Failed to queue creation tasks for node {new_node.id}: {e}")
+
     return new_node
 
 
@@ -76,17 +87,18 @@ def update_node(
     db.commit()
     db.refresh(node)
 
-    # Trigger embedding update if it already had one and content/title changed
-    if node.embedding_vector is not None and (
-        "content" in update_data or "title" in update_data
-    ):
+    # Trigger tasks if content/title changed
+    if "content" in update_data or "title" in update_data:
         try:
-            from ..worker import generate_node_embedding_task
+            from ..worker import generate_node_embedding_task, generate_node_graph_task
 
+            # Trigger embedding regeneration conditionally if it was previously generated
+            # OR we just want it generated fresh. We will try pushing both tasks.
             generate_node_embedding_task.delay(node.id)
+            generate_node_graph_task.delay(node.id)
         except Exception as e:
             print(
-                f"Warning: Failed to queue embedding generation for node {node.id}: {e}"
+                f"Warning: Failed to queue async generation tasks for node {node.id}: {e}"
             )
 
     return node

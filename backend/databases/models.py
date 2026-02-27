@@ -291,3 +291,61 @@ class AISuggestion(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     node = relationship("StoryNode", back_populates="suggestions")
+
+
+# ── Graph RAG Incremental Tables ────────────────────────────────────────────────
+
+
+class StoryEntity(Base):
+    __tablename__ = "story_entities"
+
+    id = Column(Integer, primary_key=True, index=True)
+    project_id = Column(Integer, ForeignKey("projects.id"), index=True)
+    name = Column(String, index=True)
+    type = Column(String)  # 'character', 'location', 'event', 'object', 'theme'
+    description = Column(Text, nullable=True)
+
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    project = relationship("Project", backref="entities")
+
+
+class StoryRelation(Base):
+    __tablename__ = "story_relations"
+
+    id = Column(Integer, primary_key=True, index=True)
+    project_id = Column(Integer, ForeignKey("projects.id"), index=True)
+    subject_id = Column(Integer, ForeignKey("story_entities.id"))
+    verb = Column(String, index=True)
+    object_id = Column(Integer, ForeignKey("story_entities.id"))
+
+    # Optional metadata: timestamp/chapter context, unresolved flag, sentiment
+    metadata_json = Column(JSON, nullable=True)
+    source_node_id = Column(Integer, ForeignKey("story_nodes.id"), nullable=True)
+
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    subject = relationship(
+        "StoryEntity", foreign_keys=[subject_id], backref="subject_relations"
+    )
+    target_object = relationship(
+        "StoryEntity", foreign_keys=[object_id], backref="object_relations"
+    )
+
+
+class CommunitySummary(Base):
+    __tablename__ = "community_summaries"
+
+    id = Column(Integer, primary_key=True, index=True)
+    project_id = Column(Integer, ForeignKey("projects.id"), index=True)
+    level = Column(
+        Integer, default=0
+    )  # 0: scene cluster, 1: chapter, 2: global lore arc
+    summary_text = Column(Text)
+
+    # Subgraph identifiers, list of entity IDs inside this community
+    entity_ids = Column(JSON, nullable=True)
+
+    embedding_vector = Column(Vector(1536), nullable=True)
+
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    project = relationship("Project", backref="communities")

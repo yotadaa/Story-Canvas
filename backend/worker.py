@@ -80,3 +80,89 @@ def generate_node_embedding_task(node_id: int):
         raise e
     finally:
         db.close()
+
+
+@celery_app.task(name="tasks.generate_node_graph")
+def generate_node_graph_task(node_id: int):
+    from databases.database import SessionLocal
+    from databases.models import StoryNode, StoryEntity, StoryRelation
+    from services.rag_extractor import extract_svo_triplets
+
+    db = SessionLocal()
+    try:
+        node = db.query(StoryNode).filter(StoryNode.id == node_id).first()
+        if not node:
+            return f"Node {node_id} not found."
+
+        text = node.content or node.title or ""
+        if not text:
+            return f"Node {node_id} has no text to extract."
+
+        extracted_data = extract_svo_triplets(text)
+        if not extracted_data:
+            return (
+                f"Failed to extract SVO data or LLM returned empty for Node {node_id}."
+            )
+
+        entities_list = extracted_data.get("entities", [])
+        relations_list = extracted_data.get("relations", [])
+
+        # Cache entity names to DB instances within this run
+        entity_map = {}
+
+        # 1. Upsert Entities
+        for e_data in entities_list:
+            name_key = e_data.get("name", "").strip().lower()
+            if not name_key:
+                continue
+
+            # See if entity exists in this project
+            existing_entity = (
+                db.query(StoryEntity)
+                .filter(
+                    StoryEntity.project_id == node.project_id,
+                    StoryEntity.name.ilike(e_data["name"]),
+                )
+                .first()
+            )
+
+            if existing_entity:
+                entity_map[name_key] = existing_entity
+            else:
+                new_entity = StoryEntity(
+                    project_id=node.project_id,
+                    name=e_data.get("name"),
+                    type=e_data.get("type", "unknown"),
+                    description=e_data.get("description", ""),
+                )
+                db.add(new_entity)
+                db.flush()  # get ID
+                entity_map[name_key] = new_entity
+
+        # 2. Insert Relations
+        for r_data in relations_list:
+            subj_name = r_data.get("subject", "").strip().lower()
+            obj_name = r_data.get("object", "").strip().lower()
+            verb = r_data.get("verb", "").strip().lower()
+
+            subj_entity = entity_map.get(subj_name)
+            obj_entity = entity_map.get(obj_name)
+
+            if subj_entity and obj_entity and verb:
+                new_relation = StoryRelation(
+                    project_id=node.project_id,
+                    subject_id=subj_entity.id,
+                    verb=verb,
+                    object_id=obj_entity.id,
+                    metadata_json=r_data.get("metadata", {}),
+                    source_node_id=node.id,
+                )
+                db.add(new_relation)
+
+        db.commit()
+        return f"Graph extraction for Node {node_id} completed successfully."
+    except Exception as e:
+        db.rollback()
+        raise e
+    finally:
+        db.close()

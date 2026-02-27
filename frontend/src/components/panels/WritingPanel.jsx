@@ -1,6 +1,6 @@
 import React, { useMemo, useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Sparkles, X, Trash2, Brain, ChevronDown, ChevronUp, MessageSquare, Search, BarChart2, CornerDownRight, Layers, Settings2, CheckCircle2, Wand2, AlertTriangle, MapPin } from 'lucide-react';
+import { Sparkles, X, Trash2, Brain, ChevronDown, ChevronUp, MessageSquare, Search, BarChart2, CornerDownRight, Layers, Settings2, CheckCircle2, Wand2, AlertTriangle, MapPin, Activity, GitBranch } from 'lucide-react';
 import CustomTextArea from '../ui/CustomTextArea';
 import CustomSelect from '../ui/CustomSelect';
 import ProjectOnboardingModal from '../modals/ProjectOnboardingModal';
@@ -1117,6 +1117,8 @@ const WritingPanel = () => {
                                                         intent_analyzer: { icon: <Search size={13} />, color: 'text-sky-700', bg: 'bg-sky-50/80' },
                                                         complexity_estimator: { icon: <BarChart2 size={13} />, color: 'text-indigo-600', bg: 'bg-indigo-50/70' },
                                                         routing: { icon: <CornerDownRight size={13} />, color: 'text-slate-500', bg: 'bg-slate-50/70' },
+                                                        state_tracker: { icon: <Activity size={13} />, color: 'text-teal-700', bg: 'bg-teal-50/70' },
+                                                        narrative_decision: { icon: <GitBranch size={13} />, color: 'text-rose-700', bg: 'bg-rose-50/70' },
                                                         reasoning_planner: { icon: <Layers size={13} />, color: 'text-violet-700', bg: 'bg-violet-100/60' },
                                                         reasoning_executor: { icon: <Settings2 size={13} />, color: 'text-blue-700', bg: 'bg-blue-50/70' },
                                                         validator: { icon: <CheckCircle2 size={13} />, color: 'text-emerald-600', bg: 'bg-emerald-50/60' },

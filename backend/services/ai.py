@@ -384,6 +384,16 @@ def suggest_chapter_start(
 
 import json as _json
 
+# ── Orchestrator System Prompt ───────────────────────────────────────────────
+
+_ORCHESTRATOR_SYSTEM_PROMPT = (
+    "You are the Core Orchestrator of a Deep Reasoning Narrative Pipeline. "
+    "Your goal is to assist a writer by analyzing story context and generating vivid, consistent continuations. "
+    "The process consists of multi-stage reasoning: language detection, intent analysis, "
+    "narrative state tracking, path selection, and final synthesis. "
+    "You must maintain strict logical consistency across all stages of the conversation."
+)
+
 # ── Module 0: Language Analyzer ───────────────────────────────────────────────
 
 _LANGUAGE_SYSTEM = (
@@ -398,19 +408,35 @@ _LANGUAGE_TEMPLATE = (
 )
 
 
-def _run_language_analyzer(language_ref: str) -> str:
+def _run_language_analyzer(
+    language_ref: str, messages: Optional[List[Dict[str, str]]] = None
+) -> str:
     prompt = _LANGUAGE_TEMPLATE.format(text=language_ref.strip()[:1000])
     print(f"\n\n{'='*50}\n[DEBUG] LANGUAGE ANALYZER PROMPT:\n{prompt}\n{'='*50}\n\n")
-    resp = client.chat.completions.create(
-        model=SUGGEST_MODEL,
-        messages=[
-            {"role": "system", "content": _LANGUAGE_SYSTEM},
-            {"role": "user", "content": prompt},
-        ],
-        temperature=0.1,
-        max_tokens=50,
-    )
-    return resp.choices[0].message.content.strip()
+
+    if messages is not None:
+        messages.append({"role": "user", "content": prompt})
+        resp = client.chat.completions.create(
+            model=SUGGEST_MODEL,
+            messages=messages,
+            temperature=0.1,
+            max_tokens=50,
+        )
+    else:
+        resp = client.chat.completions.create(
+            model=SUGGEST_MODEL,
+            messages=[
+                {"role": "system", "content": _LANGUAGE_SYSTEM},
+                {"role": "user", "content": prompt},
+            ],
+            temperature=0.1,
+            max_tokens=50,
+        )
+
+    content = resp.choices[0].message.content.strip()
+    if messages is not None:
+        messages.append({"role": "assistant", "content": content})
+    return content
 
 
 # ── Module 1: Intent Analyzer ─────────────────────────────────────────────────
@@ -440,6 +466,7 @@ def _run_intent_analyzer(
     project_title: str,
     instruction: Optional[str],
     detected_language: str,
+    messages: Optional[List[Dict[str, str]]] = None,
 ) -> str:
     c_block = f"Story context:\n{context.strip()}" if context else ""
     ch_block = "Active characters: " + ", ".join(characters[:3]) if characters else ""
@@ -448,16 +475,30 @@ def _run_intent_analyzer(
     combined = "\n\n".join(b for b in [proj_block, c_block, ch_block, instr_block] if b)
     prompt = _INTENT_TEMPLATE.format(context=combined, language=detected_language)
     print(f"\n\n{'='*50}\n[DEBUG] INTENT ANALYZER PROMPT:\n{prompt}\n{'='*50}\n\n")
-    resp = client.chat.completions.create(
-        model=SUGGEST_MODEL,
-        messages=[
-            {"role": "system", "content": _INTENT_SYSTEM},
-            {"role": "user", "content": prompt},
-        ],
-        temperature=0.2,  # Lower temp for JSON output
-        response_format={"type": "json_object"},
-    )
-    return resp.choices[0].message.content.strip()
+
+    if messages is not None:
+        messages.append({"role": "user", "content": prompt})
+        resp = client.chat.completions.create(
+            model=SUGGEST_MODEL,
+            messages=messages,
+            temperature=0.2,
+            response_format={"type": "json_object"},
+        )
+    else:
+        resp = client.chat.completions.create(
+            model=SUGGEST_MODEL,
+            messages=[
+                {"role": "system", "content": _INTENT_SYSTEM},
+                {"role": "user", "content": prompt},
+            ],
+            temperature=0.2,  # Lower temp for JSON output
+            response_format={"type": "json_object"},
+        )
+
+    content = resp.choices[0].message.content.strip()
+    if messages is not None:
+        messages.append({"role": "assistant", "content": content})
+    return content
 
 
 # ── Module 2: Complexity Estimator ────────────────────────────────────────────
@@ -560,7 +601,11 @@ _STATE_TRACKER_TEMPLATE = (
 
 
 def _run_state_tracker(
-    context: str, characters: List[str], project_title: str, detected_language: str
+    context: str,
+    characters: List[str],
+    project_title: str,
+    detected_language: str,
+    messages: Optional[List[Dict[str, str]]] = None,
 ) -> str:
     c_block = f"Story context:\n{context.strip()[:1000]}" if context else "(no context)"
     ch_block = "Active characters: " + ", ".join(characters) if characters else ""
@@ -570,22 +615,36 @@ def _run_state_tracker(
         context=combined, language=detected_language
     )
     print(f"\n\n{'='*50}\n[DEBUG] STATE TRACKER PROMPT:\n{prompt}\n{'='*50}\n\n")
-    resp = client.chat.completions.create(
-        model=SUGGEST_MODEL,
-        messages=[
-            {"role": "system", "content": _STATE_TRACKER_SYSTEM},
-            {"role": "user", "content": prompt},
-        ],
-        temperature=0.1,
-        response_format={"type": "json_object"},
-    )
-    return resp.choices[0].message.content.strip()
+
+    if messages is not None:
+        messages.append({"role": "user", "content": prompt})
+        resp = client.chat.completions.create(
+            model=SUGGEST_MODEL,
+            messages=messages,
+            temperature=0.1,
+            response_format={"type": "json_object"},
+        )
+    else:
+        resp = client.chat.completions.create(
+            model=SUGGEST_MODEL,
+            messages=[
+                {"role": "system", "content": _STATE_TRACKER_SYSTEM},
+                {"role": "user", "content": prompt},
+            ],
+            temperature=0.1,
+            response_format={"type": "json_object"},
+        )
+
+    content = resp.choices[0].message.content.strip()
+    if messages is not None:
+        messages.append({"role": "assistant", "content": content})
+    return content
 
 
 _NARRATIVE_DECISION_SYSTEM = (
     "You are an elite narrative decision maker. Your job is to look at the current state and intent, "
-    "and plot 3 distinct micro-paths forward. You MUST choose ONE best path that changes the state. "
-    "Output ONLY a valid JSON object."
+    "and plot 3 distinct, clearly described micro-paths forward (e.g. 'Character A confronts Character B', 'A sudden storm forces them to take shelter'). "
+    "You MUST choose ONE best path that changes the state. Output ONLY a valid JSON object."
 )
 
 _NARRATIVE_DECISION_TEMPLATE = (
@@ -594,14 +653,18 @@ _NARRATIVE_DECISION_TEMPLATE = (
     "Before State:\n{state}\n\n"
     "RAG Lore Context (If any):\n{rag_context}\n\n"
     "Current Context:\n{context}\n\n"
-    "Step 1: Generate 3 short narrative directions (e.g., Escalation, Emotional Reveal, Delay).\n"
+    "Step 1: Generate 3 distinct and clearly explained narrative directions (do NOT literally output 'path A', 'path B'). Each should be a short sentence.\n"
     "Step 2: Evaluate which one drives the story forward best based on the Intent.\n"
     "Step 3: Choose ONE path.\n"
     "Step 4: Predict the 'After State' (how the tension, dynamics, or threads change) if this path is taken.\n\n"
     "CRITICAL: <output_language>{language}</output_language>\n\n"
     "Expected JSON Format:\n"
     "{{\n"
-    '  "options": ["path A", "path B", "path C"],\n'
+    '  "options": [\n'
+    '    "Short descriptive explanation of the first path option...",\n'
+    '    "Short descriptive explanation of the second path option...",\n'
+    '    "Short descriptive explanation of the third path option..."\n'
+    "  ],\n"
     '  "chosen_path": "The best path...",\n'
     '  "after_state": {{"tension": 0.8, "character_dynamics": "...", "unresolved_threads": ["..."]}}\n'
     "}}"
@@ -616,6 +679,7 @@ def _run_complex_narrative_decision(
     characters: List[str],
     project_title: str,
     detected_language: str,
+    messages: Optional[List[Dict[str, str]]] = None,
 ) -> str:
     c_block = f"Story context:\n{context.strip()[:1000]}" if context else "(no context)"
     ch_block = "Active characters: " + ", ".join(characters) if characters else ""
@@ -630,16 +694,30 @@ def _run_complex_narrative_decision(
         language=detected_language,
     )
     print(f"\n\n{'='*50}\n[DEBUG] NARRATIVE DECISION PROMPT:\n{prompt}\n{'='*50}\n\n")
-    resp = client.chat.completions.create(
-        model=SUGGEST_MODEL,
-        messages=[
-            {"role": "system", "content": _NARRATIVE_DECISION_SYSTEM},
-            {"role": "user", "content": prompt},
-        ],
-        temperature=0.6,
-        response_format={"type": "json_object"},
-    )
-    return resp.choices[0].message.content.strip()
+
+    if messages is not None:
+        messages.append({"role": "user", "content": prompt})
+        resp = client.chat.completions.create(
+            model=SUGGEST_MODEL,
+            messages=messages,
+            temperature=0.6,
+            response_format={"type": "json_object"},
+        )
+    else:
+        resp = client.chat.completions.create(
+            model=SUGGEST_MODEL,
+            messages=[
+                {"role": "system", "content": _NARRATIVE_DECISION_SYSTEM},
+                {"role": "user", "content": prompt},
+            ],
+            temperature=0.6,
+            response_format={"type": "json_object"},
+        )
+
+    content = resp.choices[0].message.content.strip()
+    if messages is not None:
+        messages.append({"role": "assistant", "content": content})
+    return content
 
 
 # ── Module 5: Validator / Critic (Standard) ───────────────────────────────
@@ -715,6 +793,7 @@ def _run_state_delta_validator(
     state_text: str,
     decision_text: str,
     detected_language: str,
+    messages: Optional[List[Dict[str, str]]] = None,
 ) -> str:
     prompt = _STATE_DELTA_VALIDATOR_TEMPLATE.format(
         state=state_text,
@@ -724,16 +803,30 @@ def _run_state_delta_validator(
     print(
         f"\n\n{'='*50}\n[DEBUG] STATE DELTA VALIDATOR PROMPT:\n{prompt}\n{'='*50}\n\n"
     )
-    resp = client.chat.completions.create(
-        model=SUGGEST_MODEL,
-        messages=[
-            {"role": "system", "content": _STATE_DELTA_VALIDATOR_SYSTEM},
-            {"role": "user", "content": prompt},
-        ],
-        temperature=0.3,
-        max_tokens=300,
-    )
-    return resp.choices[0].message.content.strip()
+
+    if messages is not None:
+        messages.append({"role": "user", "content": prompt})
+        resp = client.chat.completions.create(
+            model=SUGGEST_MODEL,
+            messages=messages,
+            temperature=0.3,
+            max_tokens=300,
+        )
+    else:
+        resp = client.chat.completions.create(
+            model=SUGGEST_MODEL,
+            messages=[
+                {"role": "system", "content": _STATE_DELTA_VALIDATOR_SYSTEM},
+                {"role": "user", "content": prompt},
+            ],
+            temperature=0.3,
+            max_tokens=300,
+        )
+
+    content = resp.choices[0].message.content.strip()
+    if messages is not None:
+        messages.append({"role": "assistant", "content": content})
+    return content
 
 
 # ── Module 6: Response Synthesizer ───────────────────────────────────────────
@@ -769,6 +862,7 @@ def _run_synthesizer(
     project_title: str,
     detected_language: str,
     instruction: Optional[str] = None,
+    messages: Optional[List[Dict[str, str]]] = None,
 ) -> List[str]:
     c_block = f"Story context:\n{context.strip()[:1000]}" if context else "(no context)"
     ch_block = "Active characters: " + ", ".join(characters) if characters else ""
@@ -789,16 +883,30 @@ def _run_synthesizer(
         instruction_block=instr_block,
     )
     print(f"\n\n{'='*50}\n[DEBUG] SYNTHESIZER PROMPT:\n{prompt}\n{'='*50}\n\n")
-    resp = client.chat.completions.create(
-        model=SUGGEST_MODEL,
-        messages=[
-            {"role": "system", "content": _SYNTHESIZER_SYSTEM},
-            {"role": "user", "content": prompt},
-        ],
-        temperature=0.75,
-        max_tokens=600,
-    )
+
+    if messages is not None:
+        messages.append({"role": "user", "content": prompt})
+        resp = client.chat.completions.create(
+            model=SUGGEST_MODEL,
+            messages=messages,
+            temperature=0.75,
+            max_tokens=600,
+        )
+    else:
+        resp = client.chat.completions.create(
+            model=SUGGEST_MODEL,
+            messages=[
+                {"role": "system", "content": _SYNTHESIZER_SYSTEM},
+                {"role": "user", "content": prompt},
+            ],
+            temperature=0.75,
+            max_tokens=600,
+        )
+
     full = resp.choices[0].message.content.strip()
+    if messages is not None:
+        messages.append({"role": "assistant", "content": full})
+
     import re as _re
 
     split = _re.split(r"\nIDEAS\s*:\s*\n", full, maxsplit=1, flags=_re.IGNORECASE)
@@ -1174,10 +1282,13 @@ def suggest_next_complex(
         yield _step("output", "output", "\n".join(FALLBACK_SUGGESTIONS))
         return
 
+    # Initialize conversational history
+    messages = [{"role": "system", "content": _ORCHESTRATOR_SYSTEM_PROMPT}]
+
     # 1. Language Analyzer
     yield _step("language_analyzer", "Language Analyzer", "")
     try:
-        detected_language = _run_language_analyzer(language_ref)
+        detected_language = _run_language_analyzer(language_ref, messages=messages)
     except Exception as e:
         yield _step("language_analyzer", "Language Analyzer", f"⚠ Error: {e}")
         detected_language = "Indonesian (Formal/Baku)"
@@ -1188,6 +1299,20 @@ def suggest_next_complex(
         before_state = before_state_override
         decision_text = f'{{"options": [], "chosen_path": "{steered_path}", "after_state": "Steered by user"}}'
 
+        # Seed the conversational history with the overrides if resuming
+        messages.append(
+            {
+                "role": "user",
+                "content": "Resume reasoning with the following established intent and narrative state.",
+            }
+        )
+        messages.append(
+            {
+                "role": "assistant",
+                "content": f"Intent: {intent_text}\nBefore State: {before_state}\nUser's Steered Path: {steered_path}",
+            }
+        )
+
         yield _step("intent_analyzer", "Intent Analyzer", intent_text)
         yield _step("state_tracker", "State Tracker", before_state)
         yield _step("narrative_decision", "Narrative Decision (Steered)", decision_text)
@@ -1196,7 +1321,12 @@ def suggest_next_complex(
         yield _step("intent_analyzer", "Intent Analyzer", "")
         try:
             intent_text = _run_intent_analyzer(
-                context, characters, project_title, instruction, detected_language
+                context,
+                characters,
+                project_title,
+                instruction,
+                detected_language,
+                messages=messages,
             )
         except Exception as e:
             yield _step("intent_analyzer", "Intent Analyzer", f"⚠ Error: {e}")
@@ -1207,7 +1337,7 @@ def suggest_next_complex(
         yield _step("state_tracker", "State Tracker", "")
         try:
             before_state = _run_state_tracker(
-                context, characters, project_title, detected_language
+                context, characters, project_title, detected_language, messages=messages
             )
         except Exception as e:
             yield _step("state_tracker", "State Tracker", f"⚠ Error: {e}")
@@ -1226,6 +1356,7 @@ def suggest_next_complex(
                 characters,
                 project_title,
                 detected_language,
+                messages=messages,
             )
         except Exception as e:
             yield _step("narrative_decision", "Narrative Decision", f"⚠ Error: {e}")
@@ -1269,7 +1400,7 @@ def suggest_next_complex(
     yield _step("validator", "State Delta Validator", "")
     try:
         validation_text = _run_state_delta_validator(
-            before_state, decision_text, detected_language
+            before_state, decision_text, detected_language, messages=messages
         )
     except Exception as e:
         validation_text = "✓ Narrative delta appears valid."
@@ -1290,6 +1421,7 @@ def suggest_next_complex(
             project_title,
             detected_language,
             instruction,
+            messages=messages,
         )
     except Exception as e:
         yield _step("synthesizer", "Response Synthesizer", f"⚠ Synthesis error: {e}")

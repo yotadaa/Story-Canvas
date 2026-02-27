@@ -430,7 +430,7 @@ _INTENT_TEMPLATE = (
     "Context:\n{context}\n\n"
     "CRITICAL: <output_language>{language}</output_language>\n\n"
     "Example Output:\n"
-    '{"intent": "escalation", "focus": "betrayal_reveal", "depth": "high"}'
+    '{{"intent": "escalation", "focus": "betrayal_reveal", "depth": "high"}}'
 )
 
 
@@ -548,21 +548,26 @@ _STATE_TRACKER_SYSTEM = (
 
 _STATE_TRACKER_TEMPLATE = (
     "Analyze the story context and extract the CURRENT narrative state.\n\n"
-    "Story Context:\n{context}\n\n"
+    "{context}\n\n"
     "Extract:\n"
     '- "tension": Float from 0.0 (calm) to 1.0 (climax)\n'
     '- "character_dynamics": Key relationships and their current standing (e.g., "trust_elena_leo: fragile")\n'
     '- "unresolved_threads": List of 1-3 active mysteries, conflicts, or goals\n\n'
     "CRITICAL: <output_language>{language}</output_language>\n\n"
     "Example Output:\n"
-    '{"tension": 0.6, "character_dynamics": "Elara suspects betrayal", "unresolved_threads": ["Who sent the letter?"]}'
+    '{{"tension": 0.6, "character_dynamics": "Elara suspects betrayal", "unresolved_threads": ["Who sent the letter?"]}}'
 )
 
 
-def _run_state_tracker(context: str, detected_language: str) -> str:
-    ctx_excerpt = context.strip()[:1000] if context else "(no context)"
+def _run_state_tracker(
+    context: str, characters: List[str], project_title: str, detected_language: str
+) -> str:
+    c_block = f"Story context:\n{context.strip()[:1000]}" if context else "(no context)"
+    ch_block = "Active characters: " + ", ".join(characters) if characters else ""
+    proj_block = f"Project: {project_title}" if project_title else ""
+    combined = "\n\n".join(b for b in [proj_block, c_block, ch_block] if b)
     prompt = _STATE_TRACKER_TEMPLATE.format(
-        context=ctx_excerpt, language=detected_language
+        context=combined, language=detected_language
     )
     print(f"\n\n{'='*50}\n[DEBUG] STATE TRACKER PROMPT:\n{prompt}\n{'='*50}\n\n")
     resp = client.chat.completions.create(
@@ -588,22 +593,18 @@ _NARRATIVE_DECISION_TEMPLATE = (
     "Intent:\n{intent}\n\n"
     "Before State:\n{state}\n\n"
     "RAG Lore Context (If any):\n{rag_context}\n\n"
-    "Current Story Context:\n{context}\n\n"
+    "Current Context:\n{context}\n\n"
     "Step 1: Generate 3 short narrative directions (e.g., Escalation, Emotional Reveal, Delay).\n"
     "Step 2: Evaluate which one drives the story forward best based on the Intent.\n"
     "Step 3: Choose ONE path.\n"
     "Step 4: Predict the 'After State' (how the tension, dynamics, or threads change) if this path is taken.\n\n"
     "CRITICAL: <output_language>{language}</output_language>\n\n"
     "Expected JSON Format:\n"
-    "{\n"
+    "{{\n"
     '  "options": ["path A", "path B", "path C"],\n'
     '  "chosen_path": "The best path...",\n'
-    '  "after_state": {\n'
-    '    "tension": 0.8,\n'
-    '    "character_dynamics": "...",\n'
-    '    "resolved_threads": ["..."]\n'
-    "  }\n"
-    "}"
+    '  "after_state": {{"tension": 0.8, "character_dynamics": "...", "unresolved_threads": ["..."]}}\n'
+    "}}"
 )
 
 
@@ -612,15 +613,20 @@ def _run_complex_narrative_decision(
     state_text: str,
     rag_context: str,
     context: str,
+    characters: List[str],
+    project_title: str,
     detected_language: str,
 ) -> str:
-    ctx_excerpt = context.strip()[:1000] if context else "(no context)"
+    c_block = f"Story context:\n{context.strip()[:1000]}" if context else "(no context)"
+    ch_block = "Active characters: " + ", ".join(characters) if characters else ""
+    proj_block = f"Project: {project_title}" if project_title else ""
+    combined_ctx = "\n\n".join(b for b in [proj_block, c_block, ch_block] if b)
     rag_excerpt = rag_context.strip()[:1000] if rag_context else "(no rag context)"
     prompt = _NARRATIVE_DECISION_TEMPLATE.format(
         intent=intent_text,
         state=state_text,
         rag_context=rag_excerpt,
-        context=ctx_excerpt,
+        context=combined_ctx,
         language=detected_language,
     )
     print(f"\n\n{'='*50}\n[DEBUG] NARRATIVE DECISION PROMPT:\n{prompt}\n{'='*50}\n\n")
@@ -1170,7 +1176,9 @@ def suggest_next_complex(
     # 3. State Tracker
     yield _step("state_tracker", "State Tracker", "")
     try:
-        before_state = _run_state_tracker(context, detected_language)
+        before_state = _run_state_tracker(
+            context, characters, project_title, detected_language
+        )
     except Exception as e:
         yield _step("state_tracker", "State Tracker", f"⚠ Error: {e}")
         before_state = '{"tension": 0.5, "character_dynamics": "unknown", "unresolved_threads": []}'
@@ -1181,7 +1189,13 @@ def suggest_next_complex(
     try:
         rag_text_block = "\n".join([p.get("excerpt", "") for p in rag_paragraphs])
         decision_text = _run_complex_narrative_decision(
-            intent_text, before_state, rag_text_block, context, detected_language
+            intent_text,
+            before_state,
+            rag_text_block,
+            context,
+            characters,
+            project_title,
+            detected_language,
         )
     except Exception as e:
         yield _step("narrative_decision", "Narrative Decision", f"⚠ Error: {e}")

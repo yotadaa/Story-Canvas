@@ -248,6 +248,7 @@ def suggest_node_thinking(
     def event_stream():
         collected_output = []
         mode = request.mode if request else "fast"
+        interactive = request.interactive if request else False
         generator_func = (
             suggest_next_complex if mode == "complex" else suggest_next_thinking
         )
@@ -262,6 +263,94 @@ def suggest_node_thinking(
             instruction=instruction,
             project_title=project.title,
             project_description=project.description,
+            interactive=interactive,
+        ):
+            if step_data["step"] == "output" and step_data["content"]:
+                collected_output = step_data["content"].split("\n")
+            yield f"data: {json.dumps(step_data)}\n\n"
+
+        # Save suggestion record
+        try:
+            from ..databases.database import SessionLocal
+
+            save_db = SessionLocal()
+            record = models.AISuggestion(
+                node_id=node.id,
+                mode=models.AISuggestionMode.next,
+                prompt=context,
+                rag_paragraph_ids=rag_ids,
+                result="\n".join(collected_output),
+            )
+            save_db.add(record)
+            save_db.commit()
+            save_db.close()
+        except Exception as e:
+            print(f"Error saving thinking suggestion record: {e}")
+
+        yield f"data: {json.dumps({'step': 'done', 'rag_context': rag_paragraphs, 'story_context': story_paragraphs, 'recent_paragraphs': recent_paragraphs, 'related_characters': characters, 'related_locations': locations})}\n\n"
+        yield "data: [DONE]\n\n"
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+@router.post("/suggest/{node_id}/thinking-continue")
+def suggest_node_thinking_continue(
+    node_id: int,
+    request: schemas.AISuggestContinueRequest,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    """SSE endpoint: resumes thinking steps for paragraph suggestion from a steered path."""
+    node = db.query(models.StoryNode).filter(models.StoryNode.id == node_id).first()
+    if not node:
+        raise HTTPException(status_code=404, detail="Node not found")
+
+    project = verify_project_ownership(node.project_id, current_user, db)
+
+    context = build_story_context(node_id, db)
+    recent_paragraphs = fetch_recent_paragraphs(node_id, db)
+    rag_paragraphs = fetch_related_paragraphs(project.id, context, db)
+    story_paragraphs = fetch_related_story_paragraphs(node_id, db)
+    characters = gather_characters_summary(
+        project.id,
+        db,
+        base_text=context,
+        node_id=node_id,
+        project_title=project.title,
+        project_description=project.description,
+    )
+    locations = gather_locations_summary(project.id, db, base_text=context)
+
+    rag_ids = [p["paragraph_id"] for p in rag_paragraphs]
+
+    def event_stream():
+        collected_output = []
+        mode = request.mode if request else "fast"
+        generator_func = (
+            suggest_next_complex if mode == "complex" else suggest_next_thinking
+        )
+
+        for step_data in generator_func(
+            context=context,
+            recent_paragraphs=recent_paragraphs,
+            rag_paragraphs=rag_paragraphs,
+            story_paragraphs=story_paragraphs,
+            characters=characters,
+            locations=locations,
+            instruction=request.instruction,
+            project_title=project.title,
+            project_description=project.description,
+            interactive=False,
+            steered_path=request.steered_path,
+            intent_text_override=request.intent_text,
+            before_state_override=request.before_state,
         ):
             if step_data["step"] == "output" and step_data["content"]:
                 collected_output = step_data["content"].split("\n")
@@ -360,6 +449,7 @@ def suggest_chapter_thinking(
 
     def event_stream():
         mode = request.mode if request else "fast"
+        interactive = request.interactive if request else False
         generator_func = (
             suggest_chapter_start_complex
             if mode == "complex"
@@ -376,6 +466,104 @@ def suggest_chapter_thinking(
             instruction=instruction,
             project_title=project.title,
             project_description=project.description,
+            interactive=interactive,
+        ):
+            yield f"data: {json.dumps(step_data)}\n\n"
+
+        yield f"data: {json.dumps({'step': 'done', 'rag_context': rag_paragraphs, 'story_context': [], 'recent_paragraphs': recent_paragraphs, 'related_characters': characters, 'related_locations': locations})}\n\n"
+        yield "data: [DONE]\n\n"
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+@router.post("/suggest-chapter/{chapter_id}/thinking-continue")
+def suggest_chapter_thinking_continue(
+    chapter_id: int,
+    request: schemas.AISuggestContinueRequest,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    """SSE endpoint: resumes thinking steps for chapter start suggestion from a steered path."""
+    chapter = db.query(models.Chapter).filter(models.Chapter.id == chapter_id).first()
+    if not chapter:
+        raise HTTPException(status_code=404, detail="Chapter not found")
+
+    project = verify_project_ownership(chapter.project_id, current_user, db)
+
+    previous_chapter = (
+        db.query(models.Chapter)
+        .filter(
+            models.Chapter.project_id == project.id,
+            models.Chapter.order_index < chapter.order_index,
+        )
+        .order_by(models.Chapter.order_index.desc())
+        .first()
+    )
+
+    recent_paragraphs = []
+    base_text = chapter.title if chapter.title != "Untitled Chapter" else ""
+    if previous_chapter:
+        last_nodes = (
+            db.query(models.StoryNode)
+            .filter(models.StoryNode.chapter_id == previous_chapter.id)
+            .order_by(models.StoryNode.pos_y.desc(), models.StoryNode.created_at.desc())
+            .limit(3)
+            .all()
+        )
+        last_nodes.reverse()
+        for i, _node in enumerate(last_nodes):
+            text = _node.content or _node.title or ""
+            recent_paragraphs.append(
+                {
+                    "node_id": _node.id,
+                    "excerpt": text,
+                    "chapter_title": previous_chapter.title,
+                    "chapter_order": previous_chapter.order_index,
+                    "paragraph_index": -len(last_nodes) + i,
+                }
+            )
+            if i == len(last_nodes) - 1:
+                base_text = text
+
+    rag_paragraphs = fetch_related_paragraphs(project.id, base_text, db)
+    characters = gather_characters_summary(
+        project.id,
+        db,
+        base_text=base_text,
+        project_title=project.title,
+        project_description=project.description,
+    )
+    locations = gather_locations_summary(project.id, db, base_text=base_text)
+
+    def event_stream():
+        mode = request.mode if request else "fast"
+        generator_func = (
+            suggest_chapter_start_complex
+            if mode == "complex"
+            else suggest_chapter_start_thinking
+        )
+
+        for step_data in generator_func(
+            chapter_title=chapter.title or "Untitled Chapter",
+            recent_paragraphs=recent_paragraphs,
+            rag_paragraphs=rag_paragraphs,
+            story_paragraphs=[],
+            characters=characters,
+            locations=locations,
+            instruction=request.instruction,
+            project_title=project.title,
+            project_description=project.description,
+            interactive=False,
+            steered_path=request.steered_path,
+            intent_text_override=request.intent_text,
+            before_state_override=request.before_state,
         ):
             yield f"data: {json.dumps(step_data)}\n\n"
 

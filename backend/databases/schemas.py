@@ -290,6 +290,15 @@ class AIEnhanceResponse(BaseModel):
 class AISuggestRequest(BaseModel):
     instruction: Optional[str] = None
     mode: Optional[str] = "fast"
+    interactive: Optional[bool] = False
+
+
+class AISuggestContinueRequest(BaseModel):
+    instruction: Optional[str] = None
+    steered_path: str
+    intent_text: str
+    before_state: str
+    mode: Optional[str] = "fast"
 
 
 class AISuggestResponse(BaseModel):

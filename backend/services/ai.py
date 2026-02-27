@@ -1123,6 +1123,10 @@ def suggest_next_complex(
     instruction: Optional[str] = None,
     project_title: str = "",
     project_description: str = "",
+    interactive: bool = False,
+    steered_path: Optional[str] = None,
+    intent_text_override: Optional[str] = None,
+    before_state_override: Optional[str] = None,
 ) -> Generator[Dict[str, str], None, None]:
     """
     Complex Deep Reasoning Orchestration Pipeline.
@@ -1179,47 +1183,87 @@ def suggest_next_complex(
         detected_language = "Indonesian (Formal/Baku)"
     yield _step("language_analyzer", "Language Analyzer", detected_language)
 
-    # 2. Intent Analyzer
-    yield _step("intent_analyzer", "Intent Analyzer", "")
-    try:
-        intent_text = _run_intent_analyzer(
-            context, characters, project_title, instruction, detected_language
-        )
-    except Exception as e:
-        yield _step("intent_analyzer", "Intent Analyzer", f"⚠ Error: {e}")
-        intent_text = "Generate story continuation."
-    yield _step("intent_analyzer", "Intent Analyzer", intent_text)
+    if steered_path and intent_text_override and before_state_override:
+        intent_text = intent_text_override
+        before_state = before_state_override
+        decision_text = f'{{"options": [], "chosen_path": "{steered_path}", "after_state": "Steered by user"}}'
 
-    # 3. State Tracker
-    yield _step("state_tracker", "State Tracker", "")
-    try:
-        before_state = _run_state_tracker(
-            context, characters, project_title, detected_language
-        )
-    except Exception as e:
-        yield _step("state_tracker", "State Tracker", f"⚠ Error: {e}")
-        before_state = '{"tension": 0.5, "character_dynamics": "unknown", "unresolved_threads": []}'
-    yield _step("state_tracker", "State Tracker", before_state)
+        yield _step("intent_analyzer", "Intent Analyzer", intent_text)
+        yield _step("state_tracker", "State Tracker", before_state)
+        yield _step("narrative_decision", "Narrative Decision (Steered)", decision_text)
+    else:
+        # 2. Intent Analyzer
+        yield _step("intent_analyzer", "Intent Analyzer", "")
+        try:
+            intent_text = _run_intent_analyzer(
+                context, characters, project_title, instruction, detected_language
+            )
+        except Exception as e:
+            yield _step("intent_analyzer", "Intent Analyzer", f"⚠ Error: {e}")
+            intent_text = "Generate story continuation."
+        yield _step("intent_analyzer", "Intent Analyzer", intent_text)
 
-    # 4. Narrative Decision Step (Branching & Collapsing)
-    yield _step("narrative_decision", "Narrative Decision", "")
-    try:
-        rag_text_block = "\n".join([p.get("excerpt", "") for p in rag_paragraphs])
-        decision_text = _run_complex_narrative_decision(
-            intent_text,
-            before_state,
-            rag_text_block,
-            context,
-            characters,
-            project_title,
-            detected_language,
-        )
-    except Exception as e:
-        yield _step("narrative_decision", "Narrative Decision", f"⚠ Error: {e}")
-        decision_text = (
-            '{"options": [], "chosen_path": "Proceed with caution.", "after_state": {}}'
-        )
-    yield _step("narrative_decision", "Narrative Decision", decision_text)
+        # 3. State Tracker
+        yield _step("state_tracker", "State Tracker", "")
+        try:
+            before_state = _run_state_tracker(
+                context, characters, project_title, detected_language
+            )
+        except Exception as e:
+            yield _step("state_tracker", "State Tracker", f"⚠ Error: {e}")
+            before_state = '{"tension": 0.5, "character_dynamics": "unknown", "unresolved_threads": []}'
+        yield _step("state_tracker", "State Tracker", before_state)
+
+        # 4. Narrative Decision Step (Branching & Collapsing)
+        yield _step("narrative_decision", "Narrative Decision", "")
+        try:
+            rag_text_block = "\n".join([p.get("excerpt", "") for p in rag_paragraphs])
+            decision_text = _run_complex_narrative_decision(
+                intent_text,
+                before_state,
+                rag_text_block,
+                context,
+                characters,
+                project_title,
+                detected_language,
+            )
+        except Exception as e:
+            yield _step("narrative_decision", "Narrative Decision", f"⚠ Error: {e}")
+            decision_text = '{"options": ["Proceed carefully", "Escalate tension"], "chosen_path": "Proceed carefully", "after_state": {}}'
+        yield _step("narrative_decision", "Narrative Decision", decision_text)
+
+        if interactive:
+            import json as _json
+
+            try:
+                dec_obj = _json.loads(decision_text)
+                options = dec_obj.get(
+                    "options",
+                    [
+                        "Proceed forward gently",
+                        "Introduce a sudden twist",
+                        "Focus on emotional reaction",
+                    ],
+                )
+            except:
+                options = [
+                    "Proceed forward gently",
+                    "Introduce a sudden twist",
+                    "Focus on emotional reaction",
+                ]
+
+            yield _step(
+                "interactive_prompt",
+                "Waiting for Narrative Direction",
+                _json.dumps(
+                    {
+                        "options": options,
+                        "intent_text": intent_text,
+                        "before_state": before_state,
+                    }
+                ),
+            )
+            return
 
     # 5. Validator (State Delta Check)
     yield _step("validator", "State Delta Validator", "")
@@ -1269,6 +1313,10 @@ def suggest_chapter_start_complex(
     instruction: Optional[str] = None,
     project_title: str = "",
     project_description: str = "",
+    interactive: bool = False,
+    steered_path: Optional[str] = None,
+    intent_text_override: Optional[str] = None,
+    before_state_override: Optional[str] = None,
 ) -> Generator[Dict[str, str], None, None]:
     """Chapter start variant — reuses complex pipeline with chapter-specific context."""
     recent_paragraphs = recent_paragraphs or []
@@ -1307,6 +1355,10 @@ def suggest_chapter_start_complex(
         instruction=chapter_instruction,
         project_title=project_title,
         project_description=project_description,
+        interactive=interactive,
+        steered_path=steered_path,
+        intent_text_override=intent_text_override,
+        before_state_override=before_state_override,
     )
 
 

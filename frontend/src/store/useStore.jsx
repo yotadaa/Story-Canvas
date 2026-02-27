@@ -102,6 +102,11 @@ const useStore = create((set, get) => ({
     showSuggestionsPane: false,
     setShowSuggestionsPane: (v) => set({ showSuggestionsPane: v }),
 
+    interactiveMode: false,
+    setInteractiveMode: (v) => set({ interactiveMode: v }),
+    interactivePromptData: null,
+    setInteractivePromptData: (v) => set({ interactivePromptData: v }),
+
     currentProjectId: null,
     currentChapterId: null,
     activeTab: 'canvas',
@@ -311,8 +316,8 @@ const useStore = create((set, get) => ({
     fetchWritingSuggestionsThinking: async (nodeId, instruction = '') => {
         if (!nodeId) return;
         set({ writingSuggestionsLoading: true, thinkingSteps: [], thinkingStreamOpen: true });
-        const { thinkingMode } = get();
-        const payload = { mode: thinkingMode };
+        const { thinkingMode, interactiveMode } = get();
+        const payload = { mode: thinkingMode, interactive: interactiveMode };
         if (instruction) payload.instruction = instruction;
         const body = JSON.stringify(payload);
         const token = localStorage.getItem('token');
@@ -352,6 +357,8 @@ const useStore = create((set, get) => ({
                                     related_locations: Array.isArray(parsed.related_locations) ? parsed.related_locations : [],
                                 }
                             });
+                        } else if (parsed.step === 'interactive_prompt') {
+                            set({ interactivePromptData: JSON.parse(parsed.content) });
                         } else if (parsed.step === 'output' && parsed.content) {
                             // Final suggestions
                             const suggestions = parsed.content.split('\n').filter(Boolean);
@@ -381,21 +388,108 @@ const useStore = create((set, get) => ({
             get().showAlert('Suggestion Error', 'Unable to fetch thinking suggestions. Please try again.');
             set({ writingSuggestions: [] });
         } finally {
-            set({ writingSuggestionsLoading: false });
+            if (!get().interactivePromptData) {
+                set({ writingSuggestionsLoading: false });
+            }
         }
     },
 
     fetchChapterSuggestionsThinking: async (chapterId, instruction = '') => {
         if (!chapterId) return;
         set({ writingSuggestionsLoading: true, thinkingSteps: [], thinkingStreamOpen: true });
-        const { thinkingMode } = get();
-        const payload = { mode: thinkingMode };
+        const { thinkingMode, interactiveMode } = get();
+        const payload = { mode: thinkingMode, interactive: interactiveMode };
         if (instruction) payload.instruction = instruction;
         const body = JSON.stringify(payload);
         const token = localStorage.getItem('token');
         const baseUrl = (await import('../api/axiosConfig')).default.defaults.baseURL || '';
         try {
             const response = await fetch(`${baseUrl}/ai/suggest-chapter/${chapterId}/thinking`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+                },
+                body,
+            });
+            if (!response.ok) throw new Error(`SSE request failed: ${response.status}`);
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder();
+            let buffer = '';
+            while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                buffer += decoder.decode(value, { stream: true });
+                const lines = buffer.split('\n');
+                buffer = lines.pop();
+                for (const line of lines) {
+                    if (!line.startsWith('data: ')) continue;
+                    const raw = line.slice(6).trim();
+                    if (raw === '[DONE]') break;
+                    try {
+                        const parsed = JSON.parse(raw);
+                        if (parsed.step === 'done') {
+                            set({
+                                writingSuggestionsContext: {
+                                    rag_context: Array.isArray(parsed.rag_context) ? parsed.rag_context : [],
+                                    story_context: Array.isArray(parsed.story_context) ? parsed.story_context : [],
+                                    recent_paragraphs: Array.isArray(parsed.recent_paragraphs) ? parsed.recent_paragraphs : [],
+                                    related_characters: Array.isArray(parsed.related_characters) ? parsed.related_characters : [],
+                                    related_locations: Array.isArray(parsed.related_locations) ? parsed.related_locations : [],
+                                }
+                            });
+                        } else if (parsed.step === 'interactive_prompt') {
+                            set({ interactivePromptData: JSON.parse(parsed.content) });
+                        } else if (parsed.step === 'output' && parsed.content) {
+                            const suggestions = parsed.content.split('\n').filter(Boolean);
+                            set({ writingSuggestions: suggestions });
+                        } else if (parsed.step && parsed.content === '') {
+                            set(state => ({ thinkingSteps: [...state.thinkingSteps, { step: parsed.step, label: parsed.label || parsed.step, content: '' }] }));
+                        } else if (parsed.step && parsed.content) {
+                            set(state => {
+                                const steps = [...state.thinkingSteps];
+                                const lastStep = steps[steps.length - 1];
+                                if (lastStep && lastStep.step === parsed.step) {
+                                    steps[steps.length - 1] = { ...lastStep, label: parsed.label || lastStep.label, content: parsed.content };
+                                } else {
+                                    steps.push({ step: parsed.step, label: parsed.label || parsed.step, content: parsed.content });
+                                }
+                                return { thinkingSteps: steps };
+                            });
+                        }
+                    } catch { /* ignore */ }
+                }
+            }
+        } catch (error) {
+            console.error('Error fetching thinking chapter suggestions:', error);
+            get().showAlert('Suggestion Error', 'Unable to fetch thinking suggestions.');
+            set({ writingSuggestions: [] });
+        } finally {
+            if (!get().interactivePromptData) {
+                set({ writingSuggestionsLoading: false, thinkingGenerated: true });
+            }
+        }
+    },
+
+    continueWritingSuggestionsThinking: async (nodeId, instruction = '', steeredPath = '') => {
+        if (!nodeId) return;
+        const { interactivePromptData } = get();
+        if (!interactivePromptData) return;
+
+        set({ interactivePromptData: null });
+        const { thinkingMode } = get();
+        const payload = {
+            mode: thinkingMode,
+            steered_path: steeredPath,
+            intent_text: interactivePromptData.intent_text,
+            before_state: interactivePromptData.before_state
+        };
+        if (instruction) payload.instruction = instruction;
+        const body = JSON.stringify(payload);
+        const token = localStorage.getItem('token');
+        const baseUrl = (await import('../api/axiosConfig')).default.defaults.baseURL || '';
+        try {
+            const response = await fetch(`${baseUrl}/ai/suggest/${nodeId}/thinking-continue`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -450,8 +544,89 @@ const useStore = create((set, get) => ({
                 }
             }
         } catch (error) {
-            console.error('Error fetching thinking chapter suggestions:', error);
-            get().showAlert('Suggestion Error', 'Unable to fetch thinking suggestions.');
+            console.error('Error continuing suggestions:', error);
+            get().showAlert('Suggestion Error', 'Unable to continue suggestions.');
+            set({ writingSuggestions: [] });
+        } finally {
+            set({ writingSuggestionsLoading: false });
+        }
+    },
+
+    continueChapterSuggestionsThinking: async (chapterId, instruction = '', steeredPath = '') => {
+        if (!chapterId) return;
+        const { interactivePromptData } = get();
+        if (!interactivePromptData) return;
+
+        set({ interactivePromptData: null });
+        const { thinkingMode } = get();
+        const payload = {
+            mode: thinkingMode,
+            steered_path: steeredPath,
+            intent_text: interactivePromptData.intent_text,
+            before_state: interactivePromptData.before_state
+        };
+        if (instruction) payload.instruction = instruction;
+        const body = JSON.stringify(payload);
+        const token = localStorage.getItem('token');
+        const baseUrl = (await import('../api/axiosConfig')).default.defaults.baseURL || '';
+        try {
+            const response = await fetch(`${baseUrl}/ai/suggest-chapter/${chapterId}/thinking-continue`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+                },
+                body,
+            });
+            if (!response.ok) throw new Error(`SSE request failed: ${response.status}`);
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder();
+            let buffer = '';
+            while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                buffer += decoder.decode(value, { stream: true });
+                const lines = buffer.split('\n');
+                buffer = lines.pop();
+                for (const line of lines) {
+                    if (!line.startsWith('data: ')) continue;
+                    const raw = line.slice(6).trim();
+                    if (raw === '[DONE]') break;
+                    try {
+                        const parsed = JSON.parse(raw);
+                        if (parsed.step === 'done') {
+                            set({
+                                writingSuggestionsContext: {
+                                    rag_context: Array.isArray(parsed.rag_context) ? parsed.rag_context : [],
+                                    story_context: Array.isArray(parsed.story_context) ? parsed.story_context : [],
+                                    recent_paragraphs: Array.isArray(parsed.recent_paragraphs) ? parsed.recent_paragraphs : [],
+                                    related_characters: Array.isArray(parsed.related_characters) ? parsed.related_characters : [],
+                                    related_locations: Array.isArray(parsed.related_locations) ? parsed.related_locations : [],
+                                }
+                            });
+                        } else if (parsed.step === 'output' && parsed.content) {
+                            const suggestions = parsed.content.split('\n').filter(Boolean);
+                            set({ writingSuggestions: suggestions });
+                        } else if (parsed.step && parsed.content === '') {
+                            set(state => ({ thinkingSteps: [...state.thinkingSteps, { step: parsed.step, label: parsed.label || parsed.step, content: '' }] }));
+                        } else if (parsed.step && parsed.content) {
+                            set(state => {
+                                const steps = [...state.thinkingSteps];
+                                const lastStep = steps[steps.length - 1];
+                                if (lastStep && lastStep.step === parsed.step) {
+                                    steps[steps.length - 1] = { ...lastStep, label: parsed.label || lastStep.label, content: parsed.content };
+                                } else {
+                                    steps.push({ step: parsed.step, label: parsed.label || parsed.step, content: parsed.content });
+                                }
+                                return { thinkingSteps: steps };
+                            });
+                        }
+                    } catch { /* ignore */ }
+                }
+            }
+        } catch (error) {
+            console.error('Error continuing chapter suggestions:', error);
+            get().showAlert('Suggestion Error', 'Unable to continue chapter suggestions.');
             set({ writingSuggestions: [] });
         } finally {
             set({ writingSuggestionsLoading: false, thinkingGenerated: true });
@@ -497,6 +672,7 @@ const useStore = create((set, get) => ({
         thinkingSteps: [],
         thinkingStreamOpen: false,
         thinkingGenerated: false,
+        interactivePromptData: null,
         writingSuggestionsContext: {
             rag_context: [],
             story_context: [],

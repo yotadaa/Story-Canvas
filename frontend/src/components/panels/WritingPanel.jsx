@@ -39,7 +39,13 @@ const WritingPanel = () => {
         showSuggestionsPane: showSuggestions,
         setShowSuggestionsPane: setShowSuggestions,
         characters,
-        locations
+        locations,
+        interactiveMode,
+        setInteractiveMode,
+        interactivePromptData,
+        setInteractivePromptData,
+        continueWritingSuggestionsThinking,
+        continueChapterSuggestionsThinking
     } = useStore();
     const [focusedNodeId, setFocusedNodeId] = useState(null);
     const [suggestionTargetId, setSuggestionTargetId] = useState(null);
@@ -880,23 +886,37 @@ const WritingPanel = () => {
                             </div>
 
                             {/* UI Mode Selector */}
-                            <div className="mb-4 flex items-center justify-between px-1">
-                                <div className="flex items-center gap-2">
-                                    <Brain size={13} className={thinkingMode !== 'fast' ? 'text-violet-500' : 'text-theme-text-muted'} />
-                                    <span className={`text-xs font-semibold tracking-wide ${thinkingMode !== 'fast' ? 'text-violet-600' : 'text-theme-text-muted'}`}>Mode</span>
+                            <div className="mb-4 flex flex-col gap-3 px-1">
+                                <div className="flex items-center justify-between">
+                                    <div className="flex items-center gap-2">
+                                        <Brain size={13} className={thinkingMode !== 'fast' ? 'text-violet-500' : 'text-theme-text-muted'} />
+                                        <span className={`text-xs font-semibold tracking-wide ${thinkingMode !== 'fast' ? 'text-violet-600' : 'text-theme-text-muted'}`}>Mode</span>
+                                    </div>
+                                    <div className="flex items-center bg-gray-100/50 rounded-lg p-1 border border-theme-border/50">
+                                        {['fast', 'think', 'complex'].map(mode => (
+                                            <button
+                                                key={mode}
+                                                onClick={() => setThinkingMode(mode)}
+                                                className={`px-3 py-1 text-[10px] uppercase tracking-wider font-semibold rounded-md transition-all ${thinkingMode === mode
+                                                    ? (mode === 'fast' ? 'bg-white text-theme-text shadow-sm' : 'bg-gradient-to-r from-violet-500 to-purple-600 text-white shadow-[0_0_10px_rgba(139,92,246,0.3)]')
+                                                    : 'text-theme-text-muted hover:text-theme-text'}`}
+                                            >
+                                                {mode}
+                                            </button>
+                                        ))}
+                                    </div>
                                 </div>
-                                <div className="flex items-center bg-gray-100/50 rounded-lg p-1 border border-theme-border/50">
-                                    {['fast', 'think', 'complex'].map(mode => (
-                                        <button
-                                            key={mode}
-                                            onClick={() => setThinkingMode(mode)}
-                                            className={`px-3 py-1 text-[10px] uppercase tracking-wider font-semibold rounded-md transition-all ${thinkingMode === mode
-                                                ? (mode === 'fast' ? 'bg-white text-theme-text shadow-sm' : 'bg-gradient-to-r from-violet-500 to-purple-600 text-white shadow-[0_0_10px_rgba(139,92,246,0.3)]')
-                                                : 'text-theme-text-muted hover:text-theme-text'}`}
-                                        >
-                                            {mode}
-                                        </button>
-                                    ))}
+                                <div className="flex items-center justify-between mt-1">
+                                    <div className="flex items-center gap-2">
+                                        <GitBranch size={13} className={interactiveMode ? 'text-blue-500' : 'text-theme-text-muted'} />
+                                        <span className={`text-[11px] font-semibold tracking-wide ${interactiveMode ? 'text-blue-600' : 'text-theme-text-muted'}`}>Interactive Prompt</span>
+                                    </div>
+                                    <button
+                                        onClick={() => setInteractiveMode(!interactiveMode)}
+                                        className={`relative inline-flex h-4 w-7 items-center rounded-full transition-colors ${interactiveMode ? 'bg-blue-500' : 'bg-gray-300/80 mr-1'}`}
+                                    >
+                                        <span className={`inline-block h-3 w-3 transform rounded-full bg-white transition-transform ${interactiveMode ? 'translate-x-3.5' : 'translate-x-0.5'}`} />
+                                    </button>
                                 </div>
                             </div>
 
@@ -1268,6 +1288,74 @@ const WritingPanel = () => {
                             </div>
                         </motion.div>
                     </>
+                )}
+            </AnimatePresence>
+
+            <AnimatePresence>
+                {interactivePromptData && (
+                    <motion.div
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm"
+                    >
+                        <motion.div
+                            initial={{ scale: 0.95, opacity: 0 }}
+                            animate={{ scale: 1, opacity: 1 }}
+                            exit={{ scale: 0.95, opacity: 0 }}
+                            className="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden border border-theme-border flex flex-col"
+                            onClick={(e) => e.stopPropagation()}
+                        >
+                            <div className="px-5 py-4 border-b border-theme-border bg-gray-50/50 flex items-center justify-between">
+                                <div className="flex items-center gap-2">
+                                    <GitBranch className="text-blue-500 w-5 h-5" />
+                                    <h3 className="font-semibold text-theme-text">Narrative Direction</h3>
+                                </div>
+                                <button onClick={() => setInteractivePromptData(null)} className="text-gray-400 hover:text-gray-600">
+                                    <X size={18} />
+                                </button>
+                            </div>
+                            <div className="p-5 flex flex-col gap-4">
+                                <p className="text-sm text-theme-text-muted">
+                                    The AI has paused generation. How should the story proceed?
+                                </p>
+                                <div className="flex flex-col gap-2">
+                                    {interactivePromptData.options?.slice(0, 3).map((opt, i) => (
+                                        <button
+                                            key={i}
+                                            onClick={() => {
+                                                if (resolvedSuggestionNode) {
+                                                    continueWritingSuggestionsThinking(resolvedSuggestionNode.id, customPrompt, opt);
+                                                } else if (currentChapterId && !blockCount) {
+                                                    continueChapterSuggestionsThinking(currentChapterId, customPrompt, opt);
+                                                }
+                                            }}
+                                            className="text-left px-4 py-3 rounded-xl border border-theme-border hover:border-blue-500 hover:bg-blue-50/50 transition-colors text-[13px] leading-snug text-theme-text bg-white"
+                                        >
+                                            {opt}
+                                        </button>
+                                    ))}
+                                </div>
+                                <div className="relative mt-2">
+                                    <input
+                                        type="text"
+                                        placeholder="Or type a custom direction..."
+                                        className="w-full pl-3 pr-20 py-2.5 rounded-lg border border-theme-border text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                                        onKeyDown={(e) => {
+                                            if (e.key === 'Enter' && e.target.value.trim() !== '') {
+                                                if (resolvedSuggestionNode) {
+                                                    continueWritingSuggestionsThinking(resolvedSuggestionNode.id, customPrompt, e.target.value.trim());
+                                                } else if (currentChapterId && !blockCount) {
+                                                    continueChapterSuggestionsThinking(currentChapterId, customPrompt, e.target.value.trim());
+                                                }
+                                            }
+                                        }}
+                                    />
+                                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-gray-400 font-semibold tracking-wider bg-gray-100 px-1.5 py-0.5 rounded">ENTER ↵</span>
+                                </div>
+                            </div>
+                        </motion.div>
+                    </motion.div>
                 )}
             </AnimatePresence>
             <ProjectOnboardingModal

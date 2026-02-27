@@ -5,5 +5,6 @@ export const NODE_TYPES = [
     { value: 'place', label: 'Place', color: '#10B981' },
     { value: 'character', label: 'Character', color: '#6366F1' },
     { value: 'emotion', label: 'Emotion', color: '#F97316' },
-    { value: 'decision', label: 'Decision', color: '#F59E0B' }
+    { value: 'decision', label: 'Decision', color: '#F59E0B' },
+    { value: 'image', label: 'Image', color: '#8B5CF6' }
 ];

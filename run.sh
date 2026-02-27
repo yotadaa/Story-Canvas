@@ -36,7 +36,7 @@ fi
 export PYTHONPATH=$PWD
 cd backend || exit
 # Run uvicorn in background
-uvicorn main:app --reload --port 8000 > /dev/null 2>&1 &
+uvicorn main:app --reload --port 8001 --host 0.0.0.0 &
 BACKEND_PID=$!
 cd ..
 

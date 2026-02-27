@@ -123,6 +123,7 @@ class NodeType(str, enum.Enum):
     thought = "thought"
     conflict = "conflict"
     choice = "choice"
+    image = "image"
 
 
 class StoryNode(Base):

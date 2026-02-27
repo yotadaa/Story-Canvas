@@ -1,7 +1,7 @@
 import React, { useMemo, useState, useRef, useEffect } from 'react';
 import useStore from '../../store/useStore';
 
-const mentionBoundaryChars = new Set([' ', '\n', '\t', '', '.', ',', ';', ':', '!', '?', '(', ')', '[', ']', '"', "'", '“', '”', '—', '-', '…']);
+const mentionBoundaryChars = new Set([' ', '\n', '\t', '', '.', ',', ';', ':', '!', '?', '(', ')', '[', ']', '"', "'", '“', '”', '—', '-', '…', '@']);
 
 const isMentionBoundary = (char) => !char || mentionBoundaryChars.has(char);
 
@@ -22,7 +22,7 @@ const buildHighlightSegments = (text, mentions) => {
         let matched = null;
         for (const mention of mentions) {
             if (!mention.name) continue;
-            if (text.substr(idx, mention.name.length) === mention.name) {
+            if (text.substr(idx, mention.name.length).toLowerCase() === mention.name.toLowerCase()) {
                 const prev = idx === 0 ? '' : text[idx - 1];
                 const next = idx + mention.name.length >= text.length ? '' : text[idx + mention.name.length];
                 if (isMentionBoundary(prev) && isMentionBoundary(next)) {
@@ -158,7 +158,7 @@ const CustomTextArea = ({
         const beforeClick = currentValue.substring(0, selection.start);
         const afterClick = currentValue.substring(selection.end);
 
-        const insertedText = `${item.name} `;
+        const insertedText = `${item.name}`;
         const newValue = beforeClick + insertedText + afterClick;
 
         onChange({ target: { value: newValue } });
@@ -235,17 +235,25 @@ const CustomTextArea = ({
     const handleChange = (e) => {
         const val = e.target.value;
         const curPos = e.target.selectionStart;
-
         const textBeforeCursor = val.substring(0, curPos);
-        const segments = textBeforeCursor.split(/[\s\n]/);
-        const lastWord = segments[segments.length - 1] || '';
+        const lastAtPos = textBeforeCursor.lastIndexOf('@');
+        let foundMention = false;
 
-        if (lastWord.startsWith('@')) {
-            setShowMentions(true);
-            setMentionQuery(lastWord.substring(1));
-            setCursorPos({ start: curPos - lastWord.length, end: curPos });
-            setMentionIndex(0);
-        } else {
+        if (lastAtPos !== -1) {
+            const charBeforeAt = lastAtPos === 0 ? '' : textBeforeCursor[lastAtPos - 1];
+            if (isMentionBoundary(charBeforeAt)) {
+                const query = textBeforeCursor.substring(lastAtPos + 1);
+                // Ensure no newlines are in the query to keep it on one line
+                if (!query.includes('\n')) {
+                    setShowMentions(true);
+                    setMentionQuery(query);
+                    setCursorPos({ start: lastAtPos, end: curPos });
+                    foundMention = true;
+                }
+            }
+        }
+
+        if (!foundMention) {
             setShowMentions(false);
         }
 
@@ -257,11 +265,6 @@ const CustomTextArea = ({
         setScrollTop(e.target.scrollTop);
     };
 
-    const structuralWrapperClasses = `focus:outline-none overflow-hidden focus:border-none overflow-scroll outline-none  border-none relative flex flex-col ${className.includes('flex-1') ? 'flex-1' : ''} ${className.includes('w-full') ? 'w-full' : ''}`;
-    const textAreaClassName = `custom-mention-textarea w-full ${autoResize ? 'h-auto overflow-hidden' : 'h-full'} bg-transparent border-none resize-none focus:ring-0 focus:outline-none transition-all nodrag ${className
-        .replace('flex-1', '')
-        .replace('w-full', '')
-        .trim()}`;
 
     const textareaStyle = {
         ...style,
@@ -307,7 +310,7 @@ const CustomTextArea = ({
             <div
                 className={`
     relative w-full h-full rounded-xl overflow-hidden
-    transition-[box-shadow] duration-200 ease-out
+    transition-shadow duration-200 ease-out
     ${isFocused
                         ? 'shadow-[0_0_0_2px_rgba(59,130,246,0.35)]'
                         : 'shadow-[0_0_0_0px_rgba(59,130,246,0)]'
@@ -331,7 +334,7 @@ const CustomTextArea = ({
                     onMouseLeave={hideMentionPreview}
                     className={`
                     absolute inset-0
-                    whitespace-pre-wrap break-words
+                    whitespace-pre-wrap wrap-break-word
                 `}
                     style={{
                         ...overlayStyle,

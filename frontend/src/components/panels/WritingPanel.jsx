@@ -1,11 +1,13 @@
-import React, { useMemo, useState, useRef, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Sparkles, X, Trash2, Brain, ChevronDown, ChevronUp, MessageSquare, Search, BarChart2, CornerDownRight, Layers, Settings2, CheckCircle2, Wand2, AlertTriangle, MapPin, Activity, GitBranch } from 'lucide-react';
+import React, { useMemo, useState, useRef, useEffect, useLayoutEffect } from 'react';
+import { motion, AnimatePresence, LayoutGroup } from 'framer-motion';
+import { Switch } from '@headlessui/react';
+import { Sparkles, X, Trash2, Brain, ChevronDown, ChevronUp, MessageSquare, Search, BarChart2, CornerDownRight, Layers, Settings2, CheckCircle2, Wand2, AlertTriangle, MapPin, Activity, GitBranch, Image as ImageIcon } from 'lucide-react';
 import CustomTextArea from '../ui/CustomTextArea';
 import CustomSelect from '../ui/CustomSelect';
 import ProjectOnboardingModal from '../modals/ProjectOnboardingModal';
 import useStore from '../../store/useStore';
 import { NODE_TYPES } from '../../constants/nodeTypes';
+import api from '../../api/axiosConfig';
 
 const WritingPanel = () => {
     const {
@@ -43,7 +45,8 @@ const WritingPanel = () => {
         interactiveMode,
         setInteractiveMode,
         interactivePromptData,
-        setInteractivePromptData,
+        interactiveModalVisible,
+        setInteractiveModalVisible,
         continueWritingSuggestionsThinking,
         continueChapterSuggestionsThinking
     } = useStore();
@@ -67,6 +70,7 @@ const WritingPanel = () => {
     const paragraphRefs = useRef(new Map());
     const paragraphWrapRefs = useRef(new Map());
     const minimapRef = useRef(null);
+    const fileInputRef = useRef(null);
 
     const currentChapterNodes = useMemo(() => {
         if (!currentChapterId) return [];
@@ -138,11 +142,7 @@ const WritingPanel = () => {
         : null;
     const resolvedSuggestionNode = suggestionTargetNode || activeBlock || null;
 
-    const targetTypeMeta = (() => {
-        const baseType = suggestionTargetNode?.type || activeBlock?.type || 'narration';
-        const nodeType = NODE_TYPES.find((type) => type.value === baseType);
-        return nodeType || { label: baseType || 'Narration', color: '#94a3b8' };
-    })();
+    // targetTypeMeta was unused but available for future UI enhancements.
 
     const handleAddParagraph = async (afterNode = null, { scrollToBottom = true } = {}) => {
         if (!currentProjectId || !currentChapterId) return;
@@ -229,6 +229,64 @@ const WritingPanel = () => {
         setFocusedNodeId(null);
         if (suggestionTargetId === nodeId) {
             setSuggestionTargetId(null);
+        }
+    };
+
+    const handleImageUpload = async (event) => {
+        const file = event.target.files?.[0];
+        if (!file || !currentProjectId || !currentChapterId) return;
+
+        const formDataObj = new FormData();
+        formDataObj.append('file', file);
+
+        try {
+            const res = await api.post('/upload/', formDataObj, {
+                headers: { 'Content-Type': 'multipart/form-data' }
+            });
+
+            const baseUrl = api.defaults.baseURL?.replace(/\/api\/?$/, '') || '';
+            const imageUrl = baseUrl + res.data.url;
+
+            let targetX = 0;
+            let targetY = 0;
+            let parentNodeId = null;
+
+            if (activeBlock) {
+                targetY = (activeBlock.position?.y || 0) + 120;
+                targetX = activeBlock.position?.x || 0;
+                parentNodeId = activeBlock.id;
+            } else if (orderedChapterNodes.length > 0) {
+                const lastNode = orderedChapterNodes[orderedChapterNodes.length - 1];
+                targetY = (lastNode.position?.y || 0) + 120;
+                targetX = lastNode.position?.x || 0;
+                parentNodeId = lastNode.id;
+            }
+
+            const newNode = await addNode(currentProjectId, {
+                type: 'image',
+                position: { x: targetX, y: targetY },
+                width: 480,
+                data: {
+                    label: file.name,
+                    content: imageUrl,
+                    chapter_id: currentChapterId
+                }
+            });
+
+            if (newNode && parentNodeId) {
+                await addEdge(currentProjectId, { source: parentNodeId, target: newNode.id });
+            }
+
+            // Clear input
+            if (event.target) event.target.value = '';
+        } catch (error) {
+            console.error('Image upload failed:', error);
+            showConfirm({
+                title: 'Upload Failed',
+                message: 'Could not upload image. Please try again.',
+                onConfirm: () => useStore.getState().closeConfirm(),
+                isDestructive: false
+            });
         }
     };
 
@@ -321,20 +379,27 @@ const WritingPanel = () => {
         return () => el.removeEventListener('scroll', onScroll);
     }, [currentProjectId, currentChapterId]);
 
-    useEffect(() => {
+    useLayoutEffect(() => {
         const container = scrollRef.current;
         if (!container) return;
-        const blocks = [];
-        paragraphWrapRefs.current.forEach((el, id) => {
-            if (!el) return;
-            blocks.push({
-                id,
-                top: el.offsetTop,
-                height: el.offsetHeight
+
+        const updateBlocks = () => {
+            const blocks = [];
+            paragraphWrapRefs.current.forEach((el, id) => {
+                if (!el) return;
+                blocks.push({
+                    id,
+                    top: el.offsetTop,
+                    height: el.offsetHeight
+                });
             });
-        });
-        blocks.sort((a, b) => a.top - b.top);
-        setMinimapBlocks(blocks);
+            blocks.sort((a, b) => a.top - b.top);
+            setMinimapBlocks(blocks);
+        };
+
+        // Defer to avoid synchronous cascading render warning
+        const timer = setTimeout(updateBlocks, 0);
+        return () => clearTimeout(timer);
     }, [orderedChapterNodes.length, showMinimap]);
 
     useEffect(() => {
@@ -377,9 +442,12 @@ const WritingPanel = () => {
     useEffect(() => {
         if (!showSuggestions) return;
         if (!suggestionTargetId && activeBlock?.id) {
-            setSuggestionTargetId(activeBlock.id);
+            // Defer update to avoid synchronous cascading render warning
+            setTimeout(() => {
+                setSuggestionTargetId(activeBlock.id);
+            }, 0);
         }
-    }, [showSuggestions, suggestionTargetId, activeBlock]);
+    }, [showSuggestions, suggestionTargetId, activeBlock?.id]);
 
     return (
         <div className="flex h-full gap-0 bg-theme-bg1/40">
@@ -415,6 +483,7 @@ const WritingPanel = () => {
                             </span>
                             Minimap
                         </button>
+
                     </div>
                 </div>
 
@@ -473,6 +542,12 @@ const WritingPanel = () => {
                                         className="inline-flex items-center gap-2 rounded-full bg-theme-accent/10 px-6 py-2.5 text-sm font-medium text-theme-accent hover:bg-theme-accent hover:text-white transition-colors"
                                     >
                                         <Sparkles size={16} /> Generate Starter
+                                    </button>
+                                    <button
+                                        onClick={() => fileInputRef.current?.click()}
+                                        className="inline-flex items-center gap-2 rounded-full bg-white px-6 py-2.5 text-sm font-medium text-theme-text-muted shadow-sm hover:text-theme-text transition-colors border border-theme-text-muted/10"
+                                    >
+                                        <ImageIcon size={16} /> Insert Image
                                     </button>
                                 </div>
                             </div>
@@ -686,6 +761,18 @@ const WritingPanel = () => {
                                                             type="button"
                                                             onClick={(e) => {
                                                                 e.stopPropagation();
+                                                                setFocusedNodeId(node.id);
+                                                                fileInputRef.current?.click();
+                                                            }}
+                                                            className={`p-1.5 rounded-full text-theme-text-muted hover:text-theme-accent hover:bg-theme-accent/5 transition-all bg-white/60 backdrop-blur-sm shadow-sm border border-theme-text-muted/10 ${isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}
+                                                            title="Insert Image After"
+                                                        >
+                                                            <ImageIcon size={16} />
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
                                                                 showConfirm({
                                                                     title: 'Delete Paragraph?',
                                                                     message: 'Are you sure you want to delete this paragraph? This action cannot be undone.',
@@ -716,49 +803,69 @@ const WritingPanel = () => {
                                                     </div>
                                                 </div>
 
-                                                <div className="mt-2">
-                                                    <CustomTextArea
-                                                        value={node.data?.content || ''}
-                                                        onChange={(e) => {
-                                                            setSuggestionTargetId(node.id);
-                                                            updateNodeData(node.id, { content: e.target.value });
-                                                        }}
-                                                        onEnter={() => handleAddParagraph(node, { scrollToBottom: false })}
-                                                        onEmptyBackspace={() => handleRemoveParagraph(node.id)}
-                                                        onFocus={() => {
-                                                            setSuggestionTargetId(node.id);
-                                                            setFocusedNodeId(node.id);
-                                                        }}
-                                                        spellCheck={false}
-                                                        overlayInteractive={!isActive}
-                                                        onOverlayClick={() => {
-                                                            setFocusedNodeId(node.id);
-                                                            setTimeout(() => {
-                                                                const textarea = paragraphRefs.current.get(node.id);
-                                                                if (textarea) {
-                                                                    textarea.focus();
+                                                <div className="mt-2 text-theme-text">
+                                                    {node.type === 'image' ? (
+                                                        <div className="relative group/img overflow-hidden rounded-2xl border border-white/40 shadow-sm bg-black/5">
+                                                            <img
+                                                                src={node.data?.content}
+                                                                alt={node.data?.label || 'Story Image'}
+                                                                className="w-full h-auto object-cover max-h-150"
+                                                            />
+                                                            <div className="p-3 bg-white/20 backdrop-blur-md border-t border-white/20 flex items-center justify-between">
+                                                                <input
+                                                                    type="text"
+                                                                    value={node.data?.label || ''}
+                                                                    onChange={(e) => updateNodeData(node.id, { label: e.target.value })}
+                                                                    placeholder="Add a caption..."
+                                                                    className="flex-1 bg-transparent border-none outline-none text-xs text-theme-text placeholder:text-theme-text-muted italic focus:text-theme-text transition-colors"
+                                                                />
+                                                                <ImageIcon size={14} className="text-theme-text-muted ml-2 shrink-0" />
+                                                            </div>
+                                                        </div>
+                                                    ) : (
+                                                        <CustomTextArea
+                                                            value={node.data?.content || ''}
+                                                            onChange={(e) => {
+                                                                setSuggestionTargetId(node.id);
+                                                                updateNodeData(node.id, { content: e.target.value });
+                                                            }}
+                                                            onEnter={() => handleAddParagraph(node, { scrollToBottom: false })}
+                                                            onEmptyBackspace={() => handleRemoveParagraph(node.id)}
+                                                            onFocus={() => {
+                                                                setSuggestionTargetId(node.id);
+                                                                setFocusedNodeId(node.id);
+                                                            }}
+                                                            spellCheck={false}
+                                                            overlayInteractive={!isActive}
+                                                            onOverlayClick={() => {
+                                                                setFocusedNodeId(node.id);
+                                                                setTimeout(() => {
+                                                                    const textarea = paragraphRefs.current.get(node.id);
+                                                                    if (textarea) {
+                                                                        textarea.focus();
+                                                                    }
+                                                                }, 0);
+                                                            }}
+                                                            textareaRef={(el) => {
+                                                                if (el) {
+                                                                    paragraphRefs.current.set(node.id, el);
+                                                                } else {
+                                                                    paragraphRefs.current.delete(node.id);
                                                                 }
-                                                            }, 0);
-                                                        }}
-                                                        textareaRef={(el) => {
-                                                            if (el) {
-                                                                paragraphRefs.current.set(node.id, el);
-                                                            } else {
-                                                                paragraphRefs.current.delete(node.id);
-                                                            }
-                                                        }}
-                                                        placeholder={index === 0 ? "Start writing your chapter..." : ""}
-                                                        className="text-theme-text focus:ring-0 border-none! selection:bg-theme-accent/20"
-                                                        style={{
-                                                            fontWeight: 400,
-                                                            fontFamily: node.data?.font_family || defaultFontFamily,
-                                                            fontSize: `${node.data?.font_size || defaultFontSize}px`,
-                                                            lineHeight: '1.7',
-                                                            letterSpacing: '-0.01em'
-                                                        }}
-                                                        rows={1}
-                                                        autoResize
-                                                    />
+                                                            }}
+                                                            placeholder={index === 0 ? "Start writing your chapter..." : ""}
+                                                            className="text-theme-text focus:ring-0 border-none! selection:bg-theme-accent/20"
+                                                            style={{
+                                                                fontWeight: 400,
+                                                                fontFamily: node.data?.font_family || defaultFontFamily,
+                                                                fontSize: `${node.data?.font_size || defaultFontSize}px`,
+                                                                lineHeight: '1.7',
+                                                                letterSpacing: '-0.01em'
+                                                            }}
+                                                            rows={1}
+                                                            autoResize
+                                                        />
+                                                    )}
                                                 </div>
                                             </div>
                                         </div>
@@ -796,7 +903,7 @@ const WritingPanel = () => {
                 {showMinimap && (
                     <div
                         ref={minimapRef}
-                        className="absolute top-20 right-6 bottom-24 w-20 bg-white/60 border border-theme-text-muted/10 rounded-2xl shadow-[0_12px_30px_rgba(0,0,0,0.08)] backdrop-blur-md z-30 overflow-hidden cursor-pointer"
+                        className="hidden sm:block absolute top-20 right-6 bottom-24 w-20 bg-white/60 border border-theme-text-muted/10 rounded-2xl shadow-[0_12px_30px_rgba(0,0,0,0.08)] backdrop-blur-md z-30 overflow-hidden cursor-pointer"
                         onMouseDown={(e) => {
                             e.preventDefault();
                             setIsMinimapDragging(true);
@@ -862,11 +969,11 @@ const WritingPanel = () => {
             <AnimatePresence>
                 {showSuggestions && (
                     <motion.aside
-                        initial={{ width: 0, opacity: 0 }}
-                        animate={{ width: 320, opacity: 1 }}
-                        exit={{ width: 0, opacity: 0 }}
+                        initial={{ x: 320, opacity: 0 }}
+                        animate={{ x: 0, opacity: 1 }}
+                        exit={{ x: 320, opacity: 0 }}
                         transition={{ duration: 0.25, ease: 'easeOut' }}
-                        className="shrink-0 h-full border-l border-theme-text-muted/10 bg-white/50 backdrop-blur-md flex flex-col overflow-hidden"
+                        className="fixed top-0 right-0 h-full w-80 z-[150] shadow-2xl border-l border-theme-text-muted/10 bg-white/80 backdrop-blur-xl flex flex-col overflow-hidden"
                     >
                         <div className="p-6">
                             <div className="flex items-center gap-2 mb-2">
@@ -908,15 +1015,30 @@ const WritingPanel = () => {
                                 </div>
                                 <div className="flex items-center justify-between mt-1">
                                     <div className="flex items-center gap-2">
-                                        <GitBranch size={13} className={interactiveMode ? 'text-blue-500' : 'text-theme-text-muted'} />
-                                        <span className={`text-[11px] font-semibold tracking-wide ${interactiveMode ? 'text-blue-600' : 'text-theme-text-muted'}`}>Interactive Prompt</span>
+                                        <GitBranch size={13} className={interactiveMode ? 'text-theme-accent' : 'text-theme-text-muted'} />
+                                        <span className={`text-[11px] font-semibold tracking-wide ${interactiveMode ? 'text-theme-accent' : 'text-theme-text-muted'}`}>Interactive Prompt</span>
                                     </div>
-                                    <button
-                                        onClick={() => setInteractiveMode(!interactiveMode)}
-                                        className={`relative inline-flex h-4 w-7 items-center rounded-full transition-colors ${interactiveMode ? 'bg-blue-500' : 'bg-gray-300/80 mr-1'}`}
-                                    >
-                                        <span className={`inline-block h-3 w-3 transform rounded-full bg-white transition-transform ${interactiveMode ? 'translate-x-3.5' : 'translate-x-0.5'}`} />
-                                    </button>
+                                    <LayoutGroup>
+                                        <Switch
+                                            checked={interactiveMode}
+                                            onChange={setInteractiveMode}
+                                            as={motion.button}
+                                            animate={{
+                                                backgroundColor: interactiveMode ? 'var(--color-theme-accent)' : '#cbd5e1',
+                                            }}
+                                            className="relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-shadow duration-300 focus:outline-none focus:ring-2 focus:ring-theme-accent/50 focus:ring-offset-1 mr-1 border border-white/20 shadow-inner"
+                                        >
+                                            <span className="sr-only">Toggle Interactive Mode</span>
+                                            <motion.span
+                                                layout
+                                                transition={{ type: "spring", stiffness: 700, damping: 30 }}
+                                                className="pointer-events-none inline-block h-4.5 w-4.5 rounded-full bg-white shadow-xl ring-0"
+                                                animate={{
+                                                    x: interactiveMode ? 22 : 4,
+                                                }}
+                                            />
+                                        </Switch>
+                                    </LayoutGroup>
                                 </div>
                             </div>
 
@@ -932,7 +1054,7 @@ const WritingPanel = () => {
                                 }}
                                 disabled={(!orderedChapterNodes.length && !currentChapterId) || writingSuggestionsLoading}
                                 className={`w-full flex items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-medium text-white transition disabled:opacity-50 shadow-sm ${thinkingMode !== 'fast'
-                                    ? 'bg-gradient-to-r from-violet-500 to-purple-600 hover:from-violet-600 hover:to-purple-700 shadow-violet-200'
+                                    ? 'bg-linear-to-r from-violet-500 to-purple-600 hover:from-violet-600 hover:to-purple-700 shadow-violet-200'
                                     : 'bg-theme-accent hover:bg-theme-accent/90'
                                     }`}
                             >
@@ -942,6 +1064,16 @@ const WritingPanel = () => {
                                 }
                             </button>
 
+                            {/* Resume Interactive Prompt Button */}
+                            {interactivePromptData && !interactiveModalVisible && (
+                                <button
+                                    onClick={() => setInteractiveModalVisible(true)}
+                                    className="mt-3 w-full flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold text-blue-600 bg-blue-50 border border-blue-200 hover:bg-blue-100 transition shadow-sm"
+                                >
+                                    <GitBranch size={13} />
+                                    Resume Narrative Planning
+                                </button>
+                            )}
                         </div>
 
                         <div className="flex-1 overflow-y-auto px-6 pb-6">
@@ -1019,7 +1151,20 @@ const WritingPanel = () => {
                                                     className="px-3 py-1 text-[10px] font-semibold uppercase tracking-widest rounded-full border border-theme-text-muted/20 text-theme-text-muted hover:text-theme-accent hover:border-theme-accent/40 transition-colors"
                                                     onClick={() => {
                                                         if (resolvedSuggestionNode) {
-                                                            updateNodeData(resolvedSuggestionNode.id, { content: suggestion });
+                                                            const hasExistingText = resolvedSuggestionNode.data?.content?.trim().length > 0;
+                                                            if (hasExistingText) {
+                                                                showConfirm({
+                                                                    title: 'Replace Paragraph?',
+                                                                    message: 'This paragraph already contains text. Are you sure you want to replace it with this suggestion?',
+                                                                    onConfirm: () => {
+                                                                        updateNodeData(resolvedSuggestionNode.id, { content: suggestion });
+                                                                        useStore.getState().closeConfirm();
+                                                                    },
+                                                                    onCancel: () => useStore.getState().closeConfirm()
+                                                                });
+                                                            } else {
+                                                                updateNodeData(resolvedSuggestionNode.id, { content: suggestion });
+                                                            }
                                                             return;
                                                         }
 
@@ -1292,12 +1437,13 @@ const WritingPanel = () => {
             </AnimatePresence>
 
             <AnimatePresence>
-                {interactivePromptData && (
+                {interactivePromptData && interactiveModalVisible && (
                     <motion.div
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
                         className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm"
+                        onClick={() => setInteractiveModalVisible(false)}
                     >
                         <motion.div
                             initial={{ scale: 0.95, opacity: 0 }}
@@ -1311,7 +1457,7 @@ const WritingPanel = () => {
                                     <GitBranch className="text-blue-500 w-5 h-5" />
                                     <h3 className="font-semibold text-theme-text">Narrative Direction</h3>
                                 </div>
-                                <button onClick={() => setInteractivePromptData(null)} className="text-gray-400 hover:text-gray-600">
+                                <button onClick={handleCloseSuggestions} className="text-gray-400 hover:text-gray-600" title="Interrupt generation">
                                     <X size={18} />
                                 </button>
                             </div>
@@ -1363,7 +1509,16 @@ const WritingPanel = () => {
                 onClose={() => setShowOnboarding(false)}
                 projectId={currentProjectId}
             />
-        </div >
+
+            {/* Hidden File Input for Image Upload */}
+            <input
+                type="file"
+                ref={fileInputRef}
+                className="hidden"
+                accept="image/*"
+                onChange={handleImageUpload}
+            />
+        </div>
     );
 };
 

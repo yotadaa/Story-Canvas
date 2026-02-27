@@ -6,6 +6,7 @@ import api from '../api/axiosConfig';
 import useStore from '../store/useStore';
 import SettingsPanel from '../components/panels/SettingsPanel';
 import ProjectOnboardingModal from '../components/modals/ProjectOnboardingModal';
+import BackgroundAccents from '../components/ui/BackgroundAccents';
 
 const Dashboard = () => {
     const navigate = useNavigate();
@@ -48,7 +49,7 @@ const Dashboard = () => {
             });
             const currentList = Array.isArray(projects) ? projects : [];
             setProjects([...currentList, response.data]);
-            navigate(`/project/${response.data.id}/canvas`);
+            navigate(`/project/${response.data.id}/writing`);
         } catch (error) {
             console.error('Failed to create project:', error);
         }
@@ -126,10 +127,11 @@ const Dashboard = () => {
             className="min-h-screen flex flex-col relative overflow-hidden"
             {...pageTransition}
         >
+            <BackgroundAccents />
             {/* React Flow dotted background pattern applied with CSS */}
             <div className="absolute inset-0 pointer-events-none mix-blend-multiply theme-grid-layer" />
 
-            <header className="bg-theme-sidebar backdrop-blur-xl px-6 py-2 shadow-[0_4px_30px_rgba(0,0,0,0.05)] sticky top-0 z-50 border-b border-white/20 flex items-center justify-between">
+            <header className="bg-theme-sidebar backdrop-blur-xl px-4 sm:px-6 py-3 shadow-[0_4px_30px_rgba(0,0,0,0.05)] sticky top-0 z-50 border-b border-white/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
                     <div className="bg-theme-accent/90 p-1.5 rounded-lg text-white shadow-sm border border-white/20 backdrop-blur-sm">
                         <FolderOpen size={20} />
@@ -188,10 +190,10 @@ const Dashboard = () => {
                 </div>
             </header>
 
-            <main className="flex-1 w-full max-w-5xl mx-auto p-8 lg:p-12 relative z-10">
-                <div className="flex justify-between items-center mb-10">
+            <main className="flex-1 w-full max-w-5xl mx-auto p-4 sm:p-6 lg:p-12 relative z-10">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-10">
                     <h2 className="text-2xl font-semibold text-theme-text tracking-tight">Your Projects</h2>
-                    <div className="flex items-center gap-3">
+                    <div className="flex flex-wrap items-center gap-3 justify-start sm:justify-end">
                         <div className="flex items-center bg-white/70 border border-white/60 rounded-xl p-1 shadow-sm">
                             <button
                                 onClick={() => setViewMode('grid')}
@@ -212,7 +214,7 @@ const Dashboard = () => {
                             onClick={handleGenerateStarter}
                             whileHover={{ scale: 1.02 }}
                             whileTap={{ scale: 0.98 }}
-                            className="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-xl shadow-md shadow-indigo-500/20 transition-all text-sm font-medium flex items-center gap-2 group"
+                            className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 sm:px-5 py-2.5 rounded-xl shadow-md shadow-indigo-500/20 transition-all text-sm font-medium flex items-center gap-2 group"
                         >
                             <Sparkles size={16} className="text-indigo-200 group-hover:text-white transition-colors" />
                             Generate Starter
@@ -221,7 +223,7 @@ const Dashboard = () => {
                             onClick={handleNewProject}
                             whileHover={{ scale: 1.02 }}
                             whileTap={{ scale: 0.98 }}
-                            className="bg-theme-accent hover:brightness-110 text-white px-5 py-2.5 rounded-xl shadow-sm transition-colors text-sm font-medium flex items-center gap-2 group"
+                            className="bg-theme-accent hover:brightness-110 text-white px-4 sm:px-5 py-2.5 rounded-xl shadow-sm transition-colors text-sm font-medium flex items-center gap-2 group"
                         >
                             <Plus size={18} className="transition-transform group-hover:rotate-90" />
                             New Project
@@ -271,7 +273,7 @@ const Dashboard = () => {
                                                     description: 'A sandbox project to experiment with features.'
                                                 });
                                                 setProjects(Array.isArray(projects) ? [...projects, response.data] : [response.data]);
-                                                navigate(`/project/${response.data.id}/canvas`);
+                                                navigate(`/project/${response.data.id}/writing`);
                                             } catch (err) {
                                                 console.error(err);
                                             }
@@ -298,7 +300,7 @@ const Dashboard = () => {
                         {viewMode === 'grid' ? (
                             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                                 {(Array.isArray(projects) ? projects : []).map((project) => (
-                                    <Link key={project.id} to={`/project/${project.id}/canvas`} className="block">
+                                    <Link key={project.id} to={`/project/${project.id}/writing`} className="block">
                                         <motion.div
                                             className="bg-white/55 backdrop-blur-2xl rounded-2xl border border-white/70 shadow-[0_12px_40px_rgb(15,23,42,0.08)] cursor-pointer h-full flex flex-col justify-between group relative theme-panel overflow-hidden"
                                             initial="rest"
@@ -319,7 +321,7 @@ const Dashboard = () => {
                                             <div className="flex flex-col h-full p-6">
                                                 <div className="flex justify-between items-start mb-2">
                                                     <h3 className="text-lg font-semibold text-theme-text line-clamp-1">{project.title}</h3>
-                                                    <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                                                    <div className="flex gap-2 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
                                                         <button
                                                             onClick={(e) => handleEditProject(project.id, project.title, e)}
                                                             className="p-1.5 text-theme-text-muted hover:text-theme-accent hover:bg-white/10 rounded-lg transition-all"
@@ -347,7 +349,7 @@ const Dashboard = () => {
                         ) : (
                             <div className="space-y-4">
                                 {(Array.isArray(projects) ? projects : []).map((project) => (
-                                    <Link key={project.id} to={`/project/${project.id}/canvas`} className="block">
+                                    <Link key={project.id} to={`/project/${project.id}/writing`} className="block">
                                         <motion.div
                                             className="bg-white/55 backdrop-blur-2xl rounded-2xl border border-white/70 shadow-[0_12px_40px_rgb(15,23,42,0.08)] cursor-pointer group relative theme-panel overflow-hidden flex flex-col md:flex-row"
                                             initial="rest"
@@ -365,14 +367,14 @@ const Dashboard = () => {
                                                     </div>
                                                 )}
                                             </div>
-                                            <div className="flex-1 p-6 flex items-center justify-between gap-4">
+                                            <div className="flex-1 p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                                                 <div className="min-w-0">
                                                     <h3 className="text-lg font-semibold text-theme-text line-clamp-1">{project.title}</h3>
                                                     <p className="text-sm text-theme-text-muted line-clamp-2 leading-relaxed mt-2">
                                                         {project.description || "No description provided."}
                                                     </p>
                                                 </div>
-                                                <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                                                <div className="flex gap-2 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
                                                     <button
                                                         onClick={(e) => handleEditProject(project.id, project.title, e)}
                                                         className="p-2 text-theme-text-muted hover:text-theme-accent hover:bg-white/10 rounded-lg transition-all"
@@ -432,7 +434,7 @@ const Dashboard = () => {
                 onClose={() => {
                     setShowOnboarding(false);
                     if (onboardingProjectId) {
-                        navigate(`/project/${onboardingProjectId}/canvas`);
+                        navigate(`/project/${onboardingProjectId}/writing`);
                     }
                 }}
                 projectId={onboardingProjectId}

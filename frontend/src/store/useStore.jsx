@@ -106,6 +106,8 @@ const useStore = create((set, get) => ({
     setInteractiveMode: (v) => set({ interactiveMode: v }),
     interactivePromptData: null,
     setInteractivePromptData: (v) => set({ interactivePromptData: v }),
+    interactiveModalVisible: false,
+    setInteractiveModalVisible: (v) => set({ interactiveModalVisible: v }),
 
     currentProjectId: null,
     currentChapterId: null,
@@ -198,7 +200,17 @@ const useStore = create((set, get) => ({
             }));
 
             const chapters = safeChapters;
-            const defaultChapterId = chapters.length > 0 ? chapters[0].id : null;
+
+            // Persistence Logic: Retrieve last viewed chapter for this project
+            const persistedChapterId = localStorage.getItem(`last_chapter_${projectId}`);
+            let defaultChapterId = null;
+
+            if (persistedChapterId && chapters.some(c => c.id.toString() === persistedChapterId.toString())) {
+                defaultChapterId = Number(persistedChapterId);
+            } else if (chapters.length > 0) {
+                // Default to the LAST chapter if no persistence or invalid persistence
+                defaultChapterId = chapters[chapters.length - 1].id;
+            }
 
             set({
                 nodes: flowNodes,
@@ -218,7 +230,13 @@ const useStore = create((set, get) => ({
         }
     },
 
-    setCurrentChapterId: (id) => set({ currentChapterId: id }),
+    setCurrentChapterId: (id) => {
+        const { currentProjectId } = get();
+        if (currentProjectId && id) {
+            localStorage.setItem(`last_chapter_${currentProjectId}`, id);
+        }
+        set({ currentChapterId: id });
+    },
 
     // --- AI Methods ---
     openAIModal: (nodeId, mode) => set({
@@ -358,7 +376,10 @@ const useStore = create((set, get) => ({
                                 }
                             });
                         } else if (parsed.step === 'interactive_prompt') {
-                            set({ interactivePromptData: JSON.parse(parsed.content) });
+                            set({
+                                interactivePromptData: JSON.parse(parsed.content),
+                                interactiveModalVisible: true
+                            });
                         } else if (parsed.step === 'output' && parsed.content) {
                             // Final suggestions
                             const suggestions = parsed.content.split('\n').filter(Boolean);
@@ -389,6 +410,9 @@ const useStore = create((set, get) => ({
             set({ writingSuggestions: [] });
         } finally {
             if (!get().interactivePromptData) {
+                set({ writingSuggestionsLoading: false });
+            } else {
+                // If it paused for interactive prompt, ensure we stop loading but keep the thinking stream ready
                 set({ writingSuggestionsLoading: false });
             }
         }
@@ -439,7 +463,10 @@ const useStore = create((set, get) => ({
                                 }
                             });
                         } else if (parsed.step === 'interactive_prompt') {
-                            set({ interactivePromptData: JSON.parse(parsed.content) });
+                            set({
+                                interactivePromptData: JSON.parse(parsed.content),
+                                interactiveModalVisible: true
+                            });
                         } else if (parsed.step === 'output' && parsed.content) {
                             const suggestions = parsed.content.split('\n').filter(Boolean);
                             set({ writingSuggestions: suggestions });
@@ -467,6 +494,8 @@ const useStore = create((set, get) => ({
         } finally {
             if (!get().interactivePromptData) {
                 set({ writingSuggestionsLoading: false, thinkingGenerated: true });
+            } else {
+                set({ writingSuggestionsLoading: false, thinkingGenerated: true });
             }
         }
     },
@@ -476,7 +505,7 @@ const useStore = create((set, get) => ({
         const { interactivePromptData } = get();
         if (!interactivePromptData) return;
 
-        set({ interactivePromptData: null });
+        set({ interactivePromptData: null, interactiveModalVisible: false });
         const { thinkingMode } = get();
         const payload = {
             mode: thinkingMode,
@@ -557,7 +586,7 @@ const useStore = create((set, get) => ({
         const { interactivePromptData } = get();
         if (!interactivePromptData) return;
 
-        set({ interactivePromptData: null });
+        set({ interactivePromptData: null, interactiveModalVisible: false });
         const { thinkingMode } = get();
         const payload = {
             mode: thinkingMode,
@@ -673,6 +702,8 @@ const useStore = create((set, get) => ({
         thinkingStreamOpen: false,
         thinkingGenerated: false,
         interactivePromptData: null,
+        interactiveModalVisible: false,
+        writingSuggestionsLoading: false,
         writingSuggestionsContext: {
             rag_context: [],
             story_context: [],

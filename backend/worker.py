@@ -25,7 +25,8 @@ celery_app.conf.update(
 @celery_app.task(name="tasks.process_project_file")
 def process_project_file_task(file_id: int):
     from databases.database import SessionLocal
-    from databases.models import ProjectFile, FileProcessedStatus
+    from databases.models import ProjectFile, FileParagraph, FileProcessedStatus
+    from services.ai import _get_embeddings
 
     db = SessionLocal()
     try:
@@ -36,12 +37,48 @@ def process_project_file_task(file_id: int):
         file_record.processed_status = FileProcessedStatus.processing
         db.commit()
 
-        # In the future: Extract text (PDF/DOCX), chunk into paragraphs, and compute embeddings.
-        # This is the groundwork for file processing pipeline.
+        file_path = file_record.raw_path
+        if not file_path or not os.path.exists(file_path):
+            file_record.processed_status = FileProcessedStatus.error
+            db.commit()
+            return f"File path {file_path} invalid or not found."
+
+        with open(file_path, "r", encoding="utf-8") as f:
+            full_text = f.read()
+
+        # Chunk by paragraphs (double newline)
+        paragraphs_text = [p.strip() for p in full_text.split("\n\n") if p.strip()]
+
+        if not paragraphs_text:
+            file_record.processed_status = FileProcessedStatus.done
+            db.commit()
+            return f"File {file_id} is empty."
+
+        # Clear existing paragraphs for this file
+        db.query(FileParagraph).filter(FileParagraph.file_id == file_id).delete()
+        db.commit()
+
+        # Get embeddings in batches (max 100 per request usually for OpenAI)
+        batch_size = 50
+        all_embeddings = []
+        for i in range(0, len(paragraphs_text), batch_size):
+            batch = paragraphs_text[i : i + batch_size]
+            embeddings = _get_embeddings(batch)
+            all_embeddings.extend(embeddings)
+
+        for idx, (text, emb) in enumerate(zip(paragraphs_text, all_embeddings)):
+            new_para = FileParagraph(
+                file_id=file_id,
+                paragraph_index=idx,
+                paragraph_text=text,
+                token_count=len(text.split()),  # Rough estimation
+                embedding_vector=emb,
+            )
+            db.add(new_para)
 
         file_record.processed_status = FileProcessedStatus.done
         db.commit()
-        return f"File {file_id} processed successfully."
+        return f"File {file_id} processed successfully with {len(paragraphs_text)} paragraphs."
     except Exception as e:
         db.rollback()
         file_record = db.query(ProjectFile).filter(ProjectFile.id == file_id).first()

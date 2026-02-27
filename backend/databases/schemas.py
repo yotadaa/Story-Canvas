@@ -249,6 +249,31 @@ class LocationResponse(BaseModel):
         from_attributes = True
 
 
+class ProjectFileResponse(BaseModel):
+    id: int
+    project_id: int
+    name: str
+    type: str
+    raw_path: str
+    processed_status: str
+    created_at: Any
+
+    class Config:
+        from_attributes = True
+
+
+class FileParagraphResponse(BaseModel):
+    id: int
+    file_id: int
+    paragraph_index: int
+    paragraph_text: str
+    token_count: int
+    created_at: Any
+
+    class Config:
+        from_attributes = True
+
+
 class RAGParagraphPreview(BaseModel):
     paragraph_id: int
     source: Optional[str] = None
@@ -336,3 +361,20 @@ class OnboardingSummaryResponse(BaseModel):
     title: str
     description: str
     characters: List[OnboardingCharacterSchema]
+
+
+class ChapterImportRequest(BaseModel):
+    text: str
+
+
+class DetectedEntity(BaseModel):
+    name: str
+    description: str
+    is_new: bool
+    similar_to: Optional[Dict[str, Any]] = None  # {id, name, match_type}
+
+
+class ChapterImportResponse(BaseModel):
+    nodes_created: int
+    characters: List[DetectedEntity]
+    locations: List[DetectedEntity]

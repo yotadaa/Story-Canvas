@@ -15,6 +15,7 @@ from backend.routers import (
     ai,
     chapters,
     uploads,
+    files,
 )
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -77,6 +78,7 @@ api_router.include_router(locations.router)
 api_router.include_router(ai.router)
 api_router.include_router(chapters.router)
 api_router.include_router(uploads.router)
+api_router.include_router(files.router)
 
 app.include_router(api_router)
 

@@ -10,6 +10,15 @@ import CustomColorInput from '../ui/CustomColorInput';
 import CustomFileInput from '../ui/CustomFileInput';
 import { defaultThemeConfig, templateConfigs } from '../../utils/themeTemplates';
 
+const normalizeAccentColors = (value, fallback) => {
+    if (Array.isArray(value)) {
+        const cleaned = value.filter((color) => typeof color === 'string' && color.trim().length > 0);
+        return cleaned.length ? cleaned : [fallback];
+    }
+    if (typeof value === 'string' && value.trim().length > 0) return [value];
+    return [fallback];
+};
+
 const SettingsPanel = ({ mode = 'project', hideBorder = false }) => {
     const {
         project,
@@ -35,6 +44,16 @@ const SettingsPanel = ({ mode = 'project', hideBorder = false }) => {
     const [sidebarColor, setSidebarColor] = useState(userProfile?.theme_config?.sidebar_color || defaultThemeConfig.sidebar_color);
     const [bgGradientStart, setBgGradientStart] = useState(userProfile?.theme_config?.bg_gradient_start || defaultThemeConfig.bg_gradient_start);
     const [bgGradientEnd, setBgGradientEnd] = useState(userProfile?.theme_config?.bg_gradient_end || defaultThemeConfig.bg_gradient_end);
+    const [bgBaseColor, setBgBaseColor] = useState(userProfile?.theme_config?.bg_base_color || defaultThemeConfig.bg_base_color);
+    const [bgAccentColors, setBgAccentColors] = useState(
+        normalizeAccentColors(
+            userProfile?.theme_config?.bg_accent_colors ?? defaultThemeConfig.bg_accent_colors,
+            defaultThemeConfig.accent_color
+        )
+    );
+    const [bgAccentCount, setBgAccentCount] = useState(userProfile?.theme_config?.bg_accent_count ?? defaultThemeConfig.bg_accent_count);
+    const [bgAccentOpacity, setBgAccentOpacity] = useState(userProfile?.theme_config?.bg_accent_opacity ?? defaultThemeConfig.bg_accent_opacity);
+    const [bgAccentBlur, setBgAccentBlur] = useState(userProfile?.theme_config?.bg_accent_blur ?? defaultThemeConfig.bg_accent_blur);
     const [textPrimary, setTextPrimary] = useState(userProfile?.theme_config?.text_primary || defaultThemeConfig.text_primary);
     const [textSecondary, setTextSecondary] = useState(userProfile?.theme_config?.text_secondary || defaultThemeConfig.text_secondary);
     const [glassmorphism, setGlassmorphism] = useState(userProfile?.theme_config?.glassmorphism !== false);
@@ -70,6 +89,16 @@ const SettingsPanel = ({ mode = 'project', hideBorder = false }) => {
                 setSidebarColor(userProfile.theme_config.sidebar_color || defaultThemeConfig.sidebar_color);
                 setBgGradientStart(userProfile.theme_config.bg_gradient_start || defaultThemeConfig.bg_gradient_start);
                 setBgGradientEnd(userProfile.theme_config.bg_gradient_end || defaultThemeConfig.bg_gradient_end);
+                setBgBaseColor(userProfile.theme_config.bg_base_color || defaultThemeConfig.bg_base_color);
+                setBgAccentColors(
+                    normalizeAccentColors(
+                        userProfile.theme_config.bg_accent_colors ?? defaultThemeConfig.bg_accent_colors,
+                        defaultThemeConfig.accent_color
+                    )
+                );
+                setBgAccentCount(userProfile.theme_config.bg_accent_count ?? defaultThemeConfig.bg_accent_count);
+                setBgAccentOpacity(userProfile.theme_config.bg_accent_opacity ?? defaultThemeConfig.bg_accent_opacity);
+                setBgAccentBlur(userProfile.theme_config.bg_accent_blur ?? defaultThemeConfig.bg_accent_blur);
                 setTextPrimary(userProfile.theme_config.text_primary || defaultThemeConfig.text_primary);
                 setTextSecondary(userProfile.theme_config.text_secondary || defaultThemeConfig.text_secondary);
                 setGlassmorphism(userProfile.theme_config.glassmorphism !== false);
@@ -98,6 +127,11 @@ const SettingsPanel = ({ mode = 'project', hideBorder = false }) => {
             sidebar_color: sidebarColor,
             bg_gradient_start: bgGradientStart,
             bg_gradient_end: bgGradientEnd,
+            bg_base_color: bgBaseColor,
+            bg_accent_colors: bgAccentColors,
+            bg_accent_count: bgAccentCount,
+            bg_accent_opacity: bgAccentOpacity,
+            bg_accent_blur: bgAccentBlur,
             text_primary: textPrimary,
             text_secondary: textSecondary,
             glassmorphism,
@@ -121,6 +155,11 @@ const SettingsPanel = ({ mode = 'project', hideBorder = false }) => {
         sidebarColor,
         bgGradientStart,
         bgGradientEnd,
+        bgBaseColor,
+        bgAccentColors,
+        bgAccentCount,
+        bgAccentOpacity,
+        bgAccentBlur,
         textPrimary,
         textSecondary,
         glassmorphism,
@@ -160,6 +199,16 @@ const SettingsPanel = ({ mode = 'project', hideBorder = false }) => {
         setAccentColor(preset.accent_color);
         setBgGradientStart(preset.bg_gradient_start);
         setBgGradientEnd(preset.bg_gradient_end);
+        setBgBaseColor(preset.bg_base_color || preset.bg_gradient_start || defaultThemeConfig.bg_base_color);
+        setBgAccentColors(
+            normalizeAccentColors(
+                preset.bg_accent_colors ?? defaultThemeConfig.bg_accent_colors,
+                preset.accent_color
+            )
+        );
+        if (preset.bg_accent_count !== undefined) setBgAccentCount(preset.bg_accent_count);
+        if (preset.bg_accent_opacity !== undefined) setBgAccentOpacity(preset.bg_accent_opacity);
+        if (preset.bg_accent_blur !== undefined) setBgAccentBlur(preset.bg_accent_blur);
         setCardColor(preset.card_color);
         setSidebarColor(preset.sidebar_color);
         setTextPrimary(preset.text_primary);
@@ -167,6 +216,15 @@ const SettingsPanel = ({ mode = 'project', hideBorder = false }) => {
         if (preset.card_opacity !== undefined) setCardOpacity(preset.card_opacity);
         if (preset.sidebar_opacity !== undefined) setSidebarOpacity(preset.sidebar_opacity);
         if (preset.glassmorphism !== undefined) setGlassmorphism(preset.glassmorphism);
+    };
+
+    const updateAccentColor = (index, value) => {
+        setBgAccentColors((prev) => {
+            const next = Array.isArray(prev) ? [...prev] : [];
+            while (next.length < 3) next.push(defaultThemeConfig.accent_color);
+            next[index] = value;
+            return next;
+        });
     };
 
     const handleSave = async () => {
@@ -179,6 +237,11 @@ const SettingsPanel = ({ mode = 'project', hideBorder = false }) => {
                 sidebar_color: sidebarColor,
                 bg_gradient_start: bgGradientStart,
                 bg_gradient_end: bgGradientEnd,
+                bg_base_color: bgBaseColor,
+                bg_accent_colors: bgAccentColors,
+                bg_accent_count: bgAccentCount,
+                bg_accent_opacity: bgAccentOpacity,
+                bg_accent_blur: bgAccentBlur,
                 text_primary: textPrimary,
                 text_secondary: textSecondary,
                 glassmorphism,
@@ -214,6 +277,11 @@ const SettingsPanel = ({ mode = 'project', hideBorder = false }) => {
         setSidebarColor(defaultThemeConfig.sidebar_color);
         setBgGradientStart(defaultThemeConfig.bg_gradient_start);
         setBgGradientEnd(defaultThemeConfig.bg_gradient_end);
+        setBgBaseColor(defaultThemeConfig.bg_base_color);
+        setBgAccentColors(defaultThemeConfig.bg_accent_colors);
+        setBgAccentCount(defaultThemeConfig.bg_accent_count);
+        setBgAccentOpacity(defaultThemeConfig.bg_accent_opacity);
+        setBgAccentBlur(defaultThemeConfig.bg_accent_blur);
         setTextPrimary(defaultThemeConfig.text_primary);
         setTextSecondary(defaultThemeConfig.text_secondary);
         setGlassmorphism(defaultThemeConfig.glassmorphism);
@@ -235,8 +303,8 @@ const SettingsPanel = ({ mode = 'project', hideBorder = false }) => {
     };
 
     return (
-        <div className="h-full flex flex-col p-8 overflow-hidden max-w-2xl mx-auto">
-            <div className="flex justify-between items-center mb-10">
+        <div className="h-full flex flex-col p-4 sm:p-6 lg:p-8 overflow-hidden max-w-2xl mx-auto">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-10">
                 <div className="flex items-center gap-4">
                     <div className="p-3 bg-blue-50 rounded-2xl text-blue-600 shadow-sm">
                         <Settings size={24} />
@@ -259,7 +327,7 @@ const SettingsPanel = ({ mode = 'project', hideBorder = false }) => {
                 )}
             </div>
 
-            <div className="flex-1 overflow-y-auto custom-scrollbar w-full max-w-5xl mx-auto px-8 space-y-8">
+            <div className="flex-1 overflow-y-auto custom-scrollbar w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
                 {mode === 'global' ? (
                     <>
                         <div className="space-y-6">
@@ -276,7 +344,8 @@ const SettingsPanel = ({ mode = 'project', hideBorder = false }) => {
                                 <div
                                     className="rounded-2xl p-4 border border-white/60"
                                     style={{
-                                        background: `linear-gradient(135deg, ${bgGradientStart} 0%, ${bgGradientEnd} 100%)`
+                                        backgroundColor: bgBaseColor,
+                                        backgroundImage: `linear-gradient(135deg, ${bgGradientStart} 0%, ${bgGradientEnd} 100%)`
                                     }}
                                 >
                                     <div className="rounded-xl px-3 py-2 border border-white/40 mb-3" style={{ backgroundColor: sidebarColor }}>
@@ -384,6 +453,14 @@ const SettingsPanel = ({ mode = 'project', hideBorder = false }) => {
                                 <h4 className="text-sm font-bold text-gray-600 mb-4">Detailed Colors (Optional Overrides)</h4>
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                     <div className="space-y-2">
+                                        <label className="text-xs font-bold text-gray-400 uppercase tracking-widest pl-1">Base Background</label>
+                                        <div className="flex gap-2">
+                                            <CustomColorInput value={bgBaseColor} onChange={(e) => setBgBaseColor(e.target.value)} />
+                                            <CustomInput value={bgBaseColor} onChange={(e) => setBgBaseColor(e.target.value)} placeholder="#FAFAFA" className="flex-1 px-3 py-2 bg-white border border-gray-100 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 text-gray-700" />
+                                        </div>
+                                    </div>
+
+                                    <div className="space-y-2">
                                         <label className="text-xs font-bold text-gray-400 uppercase tracking-widest pl-1">Background Start</label>
                                         <div className="flex gap-2">
                                             <CustomColorInput value={bgGradientStart} onChange={(e) => setBgGradientStart(e.target.value)} />
@@ -431,6 +508,64 @@ const SettingsPanel = ({ mode = 'project', hideBorder = false }) => {
                                         </div>
                                     </div>
                                 </div>
+                            </div>
+
+                            <div className="pt-6 border-t border-gray-100/50">
+                                <h4 className="text-sm font-bold text-gray-600 mb-4">Background Accents</h4>
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                    <div className="space-y-2">
+                                        <label className="text-xs font-bold text-gray-400 uppercase tracking-widest pl-1">Accent Count ({bgAccentCount})</label>
+                                        <CustomRange
+                                            min="0"
+                                            max="3"
+                                            step="1"
+                                            value={bgAccentCount}
+                                            onChange={(e) => setBgAccentCount(parseInt(e.target.value))}
+                                        />
+                                    </div>
+                                    <div className="space-y-2">
+                                        <label className="text-xs font-bold text-gray-400 uppercase tracking-widest pl-1">Accent Opacity ({bgAccentOpacity})</label>
+                                        <CustomRange
+                                            min="0"
+                                            max="0.4"
+                                            step="0.02"
+                                            value={bgAccentOpacity}
+                                            onChange={(e) => setBgAccentOpacity(parseFloat(e.target.value))}
+                                        />
+                                    </div>
+                                    <div className="space-y-2 md:col-span-2">
+                                        <label className="text-xs font-bold text-gray-400 uppercase tracking-widest pl-1">Accent Blur ({bgAccentBlur}px)</label>
+                                        <CustomRange
+                                            min="40"
+                                            max="220"
+                                            step="10"
+                                            value={bgAccentBlur}
+                                            onChange={(e) => setBgAccentBlur(parseInt(e.target.value))}
+                                        />
+                                    </div>
+                                </div>
+                                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
+                                    {[0, 1, 2].map((index) => (
+                                        <div key={index} className="space-y-2">
+                                            <label className="text-xs font-bold text-gray-400 uppercase tracking-widest pl-1">
+                                                Accent Color {index + 1}
+                                            </label>
+                                            <div className="flex gap-2">
+                                                <CustomColorInput
+                                                    value={bgAccentColors[index] || defaultThemeConfig.accent_color}
+                                                    onChange={(e) => updateAccentColor(index, e.target.value)}
+                                                />
+                                                <CustomInput
+                                                    value={bgAccentColors[index] || defaultThemeConfig.accent_color}
+                                                    onChange={(e) => updateAccentColor(index, e.target.value)}
+                                                    placeholder="#2563eb"
+                                                    className="flex-1 px-3 py-2 bg-white border border-gray-100 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 text-gray-700"
+                                                />
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                                <p className="text-[11px] text-gray-400 mt-3">Only the first {bgAccentCount} colors are used for the background glow.</p>
                             </div>
 
                             <div className="pt-6 border-t border-gray-100/50">

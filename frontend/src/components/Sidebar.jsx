@@ -9,23 +9,40 @@ import {
     Settings,
     ChevronLeft,
     ChevronRight,
-    Palette
+    Palette,
+    X,
+    Activity,
+    Library,
+    ChevronDown,
+    Sparkles
 } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
 import useStore from '../store/useStore';
 
-const Sidebar = () => {
+const Sidebar = ({ isMobile = false, onClose }) => {
     const { activeTab, setActiveTab } = useStore();
     const [isExpanded, setIsExpanded] = useState(false);
+    const [isLoreOpen, setIsLoreOpen] = useState(false);
     const navigate = useNavigate();
     const { projectId } = useParams();
+    const resolvedExpanded = isMobile ? true : isExpanded;
 
     const navItems = [
         { id: 'canvas', label: 'Story Canvas', icon: LayoutDashboard },
         { id: 'writing', label: 'Writing', icon: Edit3 },
+        {
+            id: 'lore',
+            label: 'Lore',
+            icon: Sparkles,
+            isGroup: true,
+            children: [
+                { id: 'chronicles', label: 'Chronicles', icon: Activity },
+                { id: 'characters', label: 'Characters', icon: Users },
+                { id: 'locations', label: 'Locations', icon: MapPin },
+            ]
+        },
         { id: 'chapters', label: 'Chapters', icon: BookOpen },
-        { id: 'characters', label: 'Characters', icon: Users },
-        { id: 'locations', label: 'Locations', icon: MapPin },
+        { id: 'references', label: 'References', icon: Library },
         { id: 'global_settings', label: 'Global Settings', icon: Palette },
         { id: 'project_settings', label: 'Project Settings', icon: Settings },
     ];
@@ -33,15 +50,102 @@ const Sidebar = () => {
     return (
         <motion.aside
             initial={{ width: 64 }}
-            animate={{ width: isExpanded ? 240 : 64 }}
+            animate={{ width: resolvedExpanded ? 240 : 64 }}
             className="h-full bg-theme-sidebar backdrop-blur-xl border-r border-white/20 shadow-[4px_0_24px_rgba(0,0,0,0.02)] relative flex flex-col z-40 transition-all duration-300"
-            onMouseEnter={() => setIsExpanded(true)}
-            onMouseLeave={() => setIsExpanded(false)}
+            onMouseEnter={() => {
+                if (!isMobile) setIsExpanded(true);
+            }}
+            onMouseLeave={() => {
+                if (!isMobile) setIsExpanded(false);
+            }}
         >
-            <div className="flex-1 py-6 flex flex-col gap-2 px-3 overflow-hidden">
+            <div className="md:hidden flex items-center justify-between px-4 pt-4">
+                <div className="text-xs font-semibold text-theme-text-muted uppercase tracking-widest">Menu</div>
+                <button
+                    onClick={onClose}
+                    className="h-8 w-8 rounded-lg bg-white/70 border border-white/60 text-gray-500 hover:text-gray-800 shadow-sm"
+                    title="Close Menu"
+                >
+                    <X size={16} className="mx-auto" />
+                </button>
+            </div>
+            <div className="flex-1 py-6 flex flex-col gap-2 px-3 overflow-y-auto custom-scrollbar">
                 {navItems.map((item) => {
-                    const isActive = activeTab === item.id;
+                    const isGroup = item.isGroup;
+                    const isActive = isGroup
+                        ? item.children.some(child => child.id === activeTab)
+                        : activeTab === item.id;
                     const Icon = item.icon;
+
+                    if (isGroup) {
+                        return (
+                            <div key={item.id} className="flex flex-col gap-1">
+                                <button
+                                    onClick={() => {
+                                        if (!resolvedExpanded) {
+                                            setIsExpanded(true);
+                                            setIsLoreOpen(true);
+                                        } else {
+                                            setIsLoreOpen(!isLoreOpen);
+                                        }
+                                    }}
+                                    className={`flex items-center gap-4 px-3 py-3 rounded-xl transition-all relative group
+                                        ${isActive ? 'text-theme-accent' : 'hover:bg-black/5 text-theme-text-muted hover:text-theme-text'}
+                                    `}
+                                >
+                                    <Icon size={20} className={`shrink-0 ${isActive ? 'text-theme-accent' : 'text-theme-text-muted group-hover:text-theme-text'}`} />
+
+                                    <AnimatePresence>
+                                        {resolvedExpanded && (
+                                            <motion.div
+                                                initial={{ opacity: 0, x: -10 }}
+                                                animate={{ opacity: 1, x: 0 }}
+                                                exit={{ opacity: 0, x: -10 }}
+                                                className="flex-1 flex items-center justify-between"
+                                            >
+                                                <span className="font-medium text-sm whitespace-nowrap">{item.label}</span>
+                                                <ChevronDown
+                                                    size={14}
+                                                    className={`transition-transform duration-300 ${isLoreOpen ? 'rotate-180' : ''}`}
+                                                />
+                                            </motion.div>
+                                        )}
+                                    </AnimatePresence>
+                                </button>
+
+                                <AnimatePresence>
+                                    {resolvedExpanded && isLoreOpen && (
+                                        <motion.div
+                                            initial={{ height: 0, opacity: 0 }}
+                                            animate={{ height: 'auto', opacity: 1 }}
+                                            exit={{ height: 0, opacity: 0 }}
+                                            className="overflow-hidden flex flex-col gap-1 ml-4 border-l border-theme-border/50 pl-2 mt-1"
+                                        >
+                                            {item.children.map((child) => {
+                                                const isChildActive = activeTab === child.id;
+                                                const ChildIcon = child.icon;
+                                                return (
+                                                    <button
+                                                        key={child.id}
+                                                        onClick={() => {
+                                                            setActiveTab(child.id);
+                                                            if (projectId) navigate(`/project/${projectId}/${child.id}`);
+                                                        }}
+                                                        className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-all text-xs font-medium
+                                                            ${isChildActive ? 'bg-theme-accent/10 text-theme-accent' : 'text-theme-text-muted hover:text-theme-text hover:bg-black/5'}
+                                                        `}
+                                                    >
+                                                        <ChildIcon size={14} />
+                                                        <span>{child.label}</span>
+                                                    </button>
+                                                );
+                                            })}
+                                        </motion.div>
+                                    )}
+                                </AnimatePresence>
+                            </div>
+                        );
+                    }
 
                     return (
                         <button
@@ -59,7 +163,7 @@ const Sidebar = () => {
                             <Icon size={20} className={`shrink-0 ${isActive ? 'text-theme-accent' : 'text-theme-text-muted group-hover:text-theme-text'}`} />
 
                             <AnimatePresence>
-                                {isExpanded && (
+                                {resolvedExpanded && (
                                     <motion.span
                                         initial={{ opacity: 0, x: -10 }}
                                         animate={{ opacity: 1, x: 0 }}

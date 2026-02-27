@@ -11,9 +11,12 @@ import AISuggestionModal from '../components/modals/AISuggestionModal';
 import BubbleSettingsModal from '../components/modals/BubbleSettingsModal';
 import SettingsPanel from '../components/panels/SettingsPanel';
 import WritingPanel from '../components/panels/WritingPanel';
+import CharacterChronicles from '../components/panels/CharacterChronicles';
+import ReferenceManager from '../components/panels/ReferenceManager';
 import useStore from '../store/useStore';
 import { PROJECT_TAB_IDS } from '../utils/projectTabs';
 import { ChevronLeft, Download, Share2, UserIcon, LogOut, Sliders, Sparkles } from 'lucide-react';
+import BackgroundAccents from '../components/ui/BackgroundAccents';
 
 const ProjectWorkspace = () => {
     const { projectId, tab } = useParams();
@@ -21,7 +24,9 @@ const ProjectWorkspace = () => {
     const { fetchProjectData, activeTab, setActiveTab, logout, project, showSuggestionsPane, setShowSuggestionsPane } = useStore();
     const [showProfileMenu, setShowProfileMenu] = useState(false);
     const [isHeaderHidden, setIsHeaderHidden] = useState(false);
-    const [showSidebar, setShowSidebar] = useState(true);
+    const initialIsMobile = typeof window !== 'undefined' && window.matchMedia('(max-width: 768px)').matches;
+    const [isMobile, setIsMobile] = useState(initialIsMobile);
+    const [showSidebar, setShowSidebar] = useState(!initialIsMobile);
 
     React.useEffect(() => {
         if (projectId) {
@@ -43,6 +48,31 @@ const ProjectWorkspace = () => {
         }
     }, [activeTab, navigate, projectId, setActiveTab, tab]);
 
+    React.useEffect(() => {
+        if (typeof window === 'undefined') return;
+        const mql = window.matchMedia('(max-width: 768px)');
+        const handleChange = (event) => setIsMobile(event.matches);
+        handleChange(mql);
+        if (mql.addEventListener) {
+            mql.addEventListener('change', handleChange);
+        } else {
+            mql.addListener(handleChange);
+        }
+        return () => {
+            if (mql.removeEventListener) {
+                mql.removeEventListener('change', handleChange);
+            } else {
+                mql.removeListener(handleChange);
+            }
+        };
+    }, []);
+
+    React.useEffect(() => {
+        if (!isMobile && !showSidebar) {
+            setShowSidebar(true);
+        }
+    }, [isMobile, showSidebar]);
+
     const projectTitle = project?.title?.trim() || (projectId ? `Project #${projectId}` : 'Project');
     const projectSubtitle = project?.description || 'Auto-saved just now';
 
@@ -58,18 +88,16 @@ const ProjectWorkspace = () => {
             className="h-screen w-screen flex flex-col overflow-hidden bg-transparent relative"
             {...pageTransition}
         >
-            {/* Background Accents using Theme Accent Color */}
-            <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-theme-accent/10 blur-[120px] rounded-full pointer-events-none z-0" />
-            <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-theme-accent/5 blur-[120px] rounded-full pointer-events-none z-0" />
+            <BackgroundAccents />
             <AnimatePresence>
                 {!isHeaderHidden ? (
                     <motion.header
                         initial={{ y: -100, opacity: 0 }}
                         animate={{ y: 0, opacity: 1 }}
                         exit={{ y: -100, opacity: 0 }}
-                        className="bg-theme-sidebar backdrop-blur-xl px-6 py-2 shadow-[0_4px_30px_rgba(0,0,0,0.05)] z-50 flex justify-between items-center border-b border-white/20 relative shrink-0"
+                        className="bg-theme-sidebar backdrop-blur-xl px-4 sm:px-6 py-3 shadow-[0_4px_30px_rgba(0,0,0,0.05)] z-50 flex flex-col sm:flex-row sm:items-center justify-between border-b border-white/20 relative shrink-0 gap-3"
                     >
-                        <div className="flex items-center gap-4 flex-1 overflow-hidden max-w-xl">
+                        <div className="flex items-center gap-4 flex-1 overflow-hidden max-w-xl w-full">
                             <Link to="/" className="text-gray-400 hover:text-blue-600 transition-colors flex items-center justify-center p-1.5 rounded-full hover:bg-blue-50 shrink-0">
                                 <ChevronLeft size={20} />
                             </Link>
@@ -83,10 +111,10 @@ const ProjectWorkspace = () => {
                             </div>
                         </div>
 
-                        <div className="flex gap-3 items-center">
+                        <div className="flex flex-wrap gap-2 sm:gap-3 items-center w-full sm:w-auto justify-start sm:justify-end">
                             <button
                                 onClick={() => setShowSidebar(!showSidebar)}
-                                className="text-theme-text-muted hover:text-theme-accent bg-white/10 hover:bg-white/20 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors flex items-center gap-2"
+                                className="text-theme-text-muted hover:text-theme-accent bg-white/10 hover:bg-white/20 px-2 sm:px-2.5 py-1.5 rounded-lg text-[10px] sm:text-xs font-semibold transition-colors flex items-center gap-2"
                                 title="Toggle Menu"
                             >
                                 <span className="grid grid-cols-2 gap-0.5">
@@ -99,19 +127,35 @@ const ProjectWorkspace = () => {
                             <motion.button
                                 whileHover={{ scale: 1.02 }}
                                 whileTap={{ scale: 0.98 }}
-                                className="text-theme-text-muted hover:text-theme-text bg-white/10 hover:bg-white/20 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors flex items-center gap-2"
+                                className="text-theme-text-muted hover:text-theme-text bg-white/10 hover:bg-white/20 px-2.5 sm:px-3 py-1.5 rounded-lg text-[10px] sm:text-xs font-semibold transition-colors flex items-center gap-2"
                             >
                                 <Share2 size={14} />
-                                Share
+                                <span className="hidden sm:inline">Share</span>
                             </motion.button>
                             <motion.button
                                 whileHover={{ scale: 1.02 }}
                                 whileTap={{ scale: 0.98 }}
-                                className="bg-theme-accent text-white px-4 py-1.5 rounded-lg shadow-sm text-xs font-semibold transition-colors flex items-center gap-2 hover:brightness-110"
+                                className="bg-theme-accent text-white px-3 sm:px-4 py-1.5 rounded-lg shadow-sm text-[10px] sm:text-xs font-semibold transition-colors flex items-center gap-2 hover:brightness-110"
                             >
                                 <Download size={14} />
-                                Export
+                                <span className="hidden sm:inline">Export</span>
                             </motion.button>
+
+                            {activeTab === 'writing' && (
+                                <motion.button
+                                    whileHover={{ scale: 1.02 }}
+                                    whileTap={{ scale: 0.98 }}
+                                    onClick={() => setShowSuggestionsPane(!showSuggestionsPane)}
+                                    className={`px-3 sm:px-4 py-1.5 rounded-lg shadow-sm text-[10px] sm:text-xs font-semibold transition-all flex items-center gap-2 border ${showSuggestionsPane
+                                        ? 'bg-theme-accent text-white border-theme-accent shadow-[0_0_15px_rgba(var(--color-theme-accent-rgb),0.3)]'
+                                        : 'bg-white/10 text-theme-text-muted border-white/10 hover:bg-white/20'
+                                        }`}
+                                    title={showSuggestionsPane ? "Close Suggestions" : "Open Suggestions"}
+                                >
+                                    <Sparkles size={14} className={showSuggestionsPane ? 'text-white' : 'text-theme-accent'} />
+                                    Suggestions
+                                </motion.button>
+                            )}
 
                             <div className="relative">
                                 <motion.button
@@ -165,17 +209,6 @@ const ProjectWorkspace = () => {
 
                             <div className="h-6 w-px bg-gray-200 mx-1" />
 
-                            {/* Floating Suggestion Button when Header is Visible */}
-                            {activeTab === 'writing' && !showSuggestionsPane && (
-                                <button
-                                    onClick={() => setShowSuggestionsPane(true)}
-                                    className="absolute right-6 top-[calc(100%+24px)] z-40 bg-white/80 backdrop-blur border border-theme-text-muted/10 shadow-lg rounded-full px-3 py-2 text-xs font-semibold text-theme-text-muted hover:text-theme-accent hover:border-theme-accent/30 transition-colors flex items-center gap-2"
-                                    title="Open Suggestions"
-                                >
-                                    <Sparkles size={14} className="text-theme-accent" />
-                                    Suggestions
-                                </button>
-                            )}
 
                             <button
                                 onClick={() => setIsHeaderHidden(true)}
@@ -189,7 +222,7 @@ const ProjectWorkspace = () => {
                         </div>
                     </motion.header>
                 ) : (
-                    <div className={`fixed top-4 left-6 z-60 flex justify-between items-start pointer-events-none transition-all duration-300 ${activeTab === 'writing' ? (showSuggestionsPane ? 'right-86' : 'right-40') : 'right-6'}`}>
+                    <div className={`fixed top-4 left-4 sm:left-6 z-60 flex justify-between items-start pointer-events-none transition-all duration-300 ${activeTab === 'writing' ? 'right-6' : 'right-6'}`}>
                         <div className="flex items-center gap-3 pointer-events-auto">
                             <motion.div
                                 initial={{ x: -100, opacity: 0 }}
@@ -212,12 +245,16 @@ const ProjectWorkspace = () => {
                                 className="flex items-center gap-3"
                             >
                                 {/* Grouped Suggestion Button when Header is Hidden */}
-                                {activeTab === 'writing' && !showSuggestionsPane && (
+                                {activeTab === 'writing' && (
                                     <button
-                                        onClick={() => setShowSuggestionsPane(true)}
-                                        className="h-10 px-4 bg-theme-node backdrop-blur-md rounded-xl shadow-lg border border-white/20 text-[10px] font-bold text-theme-text-muted hover:text-theme-accent transition-all hover:scale-105 flex items-center gap-2 theme-panel"
+                                        onClick={() => setShowSuggestionsPane(!showSuggestionsPane)}
+                                        className={`h-10 px-4 backdrop-blur-md rounded-xl shadow-lg border text-[10px] font-bold transition-all hover:scale-105 flex items-center gap-2 theme-panel ${showSuggestionsPane
+                                            ? 'bg-theme-accent text-white border-theme-accent shadow-lg'
+                                            : 'bg-theme-node border-white/20 text-theme-text-muted hover:text-theme-accent'
+                                            }`}
+                                        title={showSuggestionsPane ? "Close Suggestions" : "Open Suggestions"}
                                     >
-                                        <Sparkles size={14} className="text-theme-accent" />
+                                        <Sparkles size={14} className={showSuggestionsPane ? 'text-white' : 'text-theme-accent'} />
                                         SUGGESTIONS
                                     </button>
                                 )}
@@ -226,7 +263,7 @@ const ProjectWorkspace = () => {
                                     className="h-10 px-4 bg-theme-node backdrop-blur-md rounded-xl shadow-lg border border-white/20 text-[10px] font-bold text-theme-text-muted hover:text-theme-accent transition-all hover:scale-105 flex items-center gap-2 theme-panel"
                                 >
                                     <div className="w-1.5 h-1.5 bg-theme-accent rounded-full animate-pulse" />
-                                    SHOW MENU
+                                    SHOW HEADER
                                 </button>
                             </motion.div>
 
@@ -300,15 +337,26 @@ const ProjectWorkspace = () => {
             <div className="flex-1 w-full relative flex h-full overflow-hidden">
                 <AnimatePresence>
                     {showSidebar && (
-                        <motion.div
-                            initial={{ x: -24, opacity: 0 }}
-                            animate={{ x: 0, opacity: 1 }}
-                            exit={{ x: -24, opacity: 0 }}
-                            transition={{ duration: 0.25, ease: 'easeOut' }}
-                            className="shrink-0"
-                        >
-                            <Sidebar />
-                        </motion.div>
+                        <>
+                            {isMobile && (
+                                <motion.div
+                                    initial={{ opacity: 0 }}
+                                    animate={{ opacity: 1 }}
+                                    exit={{ opacity: 0 }}
+                                    className="fixed inset-0 bg-slate-900/20 backdrop-blur-sm z-40"
+                                    onClick={() => setShowSidebar(false)}
+                                />
+                            )}
+                            <motion.div
+                                initial={{ x: -24, opacity: 0 }}
+                                animate={{ x: 0, opacity: 1 }}
+                                exit={{ x: -24, opacity: 0 }}
+                                transition={{ duration: 0.25, ease: 'easeOut' }}
+                                className={isMobile ? 'fixed inset-y-0 left-0 z-50' : 'shrink-0'}
+                            >
+                                <Sidebar isMobile={isMobile} onClose={() => setShowSidebar(false)} />
+                            </motion.div>
+                        </>
                     )}
                 </AnimatePresence>
 
@@ -322,6 +370,12 @@ const ProjectWorkspace = () => {
                     {activeTab === 'writing' && (
                         <div className="h-full overflow-hidden bg-white/40">
                             <WritingPanel />
+                        </div>
+                    )}
+
+                    {activeTab === 'chronicles' && (
+                        <div className="h-full overflow-hidden bg-white/40">
+                            <CharacterChronicles />
                         </div>
                     )}
 
@@ -340,6 +394,12 @@ const ProjectWorkspace = () => {
                     {activeTab === 'locations' && (
                         <div className="h-full overflow-hidden bg-white/40">
                             <LocationsPanel />
+                        </div>
+                    )}
+
+                    {activeTab === 'references' && (
+                        <div className="h-full overflow-hidden bg-white/40">
+                            <ReferenceManager />
                         </div>
                     )}
 

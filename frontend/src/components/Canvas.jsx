@@ -18,7 +18,8 @@ import PlaceNode from './nodes/PlaceNode';
 import CharacterNode from './nodes/CharacterNode';
 import EmotionNode from './nodes/EmotionNode';
 import DecisionNode from './nodes/DecisionNode';
-import { motion, AnimatePresence } from 'framer-motion';
+import ImageNode from './nodes/ImageNode';
+import { AnimatePresence } from 'framer-motion';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ChevronRight, ChevronLeft, Plus } from 'lucide-react';
 
@@ -75,6 +76,7 @@ const nodeTypes = {
     character: CharacterNode,
     emotion: EmotionNode,
     decision: DecisionNode,
+    image: ImageNode,
 };
 
 const Canvas = () => {
@@ -476,6 +478,7 @@ const Canvas = () => {
         { type: 'character', label: 'Character', color: '#6366F1', bgColor: 'bg-indigo-500' },
         { type: 'emotion', label: 'Emotion', color: '#F97316', bgColor: 'bg-orange-500' },
         { type: 'decision', label: 'Decision', color: '#F59E0B', bgColor: 'bg-amber-500' },
+        { type: 'image', label: 'Image', color: '#8B5CF6', bgColor: 'bg-purple-500' },
     ];
 
     const chapterOptions = chapters.map(c => ({ value: c.id, label: c.title }));

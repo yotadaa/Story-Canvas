@@ -22,6 +22,7 @@ from ..services.ai import (
     fetch_recent_paragraphs,
     gather_characters_summary,
     gather_locations_summary,
+    detect_characters,
 )
 
 router = APIRouter(prefix="/ai", tags=["AI Integration"])
@@ -60,7 +61,13 @@ def suggest_node(
 
     context = build_story_context(node_id, db)
     recent_paragraphs = fetch_recent_paragraphs(node_id, db)
-    rag_paragraphs = fetch_related_paragraphs(project.id, context, db)
+
+    # RAG Focus Adjustment for Lore/Files Retrieval
+    rag_base_text = context
+    if not rag_base_text and recent_paragraphs:
+        rag_base_text = recent_paragraphs[-1].get("excerpt", "")
+
+    rag_paragraphs = fetch_related_paragraphs(project.id, rag_base_text, db)
     story_paragraphs = fetch_related_story_paragraphs(node_id, db)
     characters = gather_characters_summary(
         project.id,
@@ -229,7 +236,13 @@ def suggest_node_thinking(
 
     context = build_story_context(node_id, db)
     recent_paragraphs = fetch_recent_paragraphs(node_id, db)
-    rag_paragraphs = fetch_related_paragraphs(project.id, context, db)
+
+    # RAG Focus Adjustment for Lore/Files Retrieval
+    rag_base_text = context
+    if not rag_base_text and recent_paragraphs:
+        rag_base_text = recent_paragraphs[-1].get("excerpt", "")
+
+    rag_paragraphs = fetch_related_paragraphs(project.id, rag_base_text, db)
     story_paragraphs = fetch_related_story_paragraphs(node_id, db)
     characters = gather_characters_summary(
         project.id,
@@ -316,7 +329,13 @@ def suggest_node_thinking_continue(
 
     context = build_story_context(node_id, db)
     recent_paragraphs = fetch_recent_paragraphs(node_id, db)
-    rag_paragraphs = fetch_related_paragraphs(project.id, context, db)
+
+    # RAG Focus Adjustment for Lore/Files Retrieval
+    rag_base_text = context
+    if not rag_base_text and recent_paragraphs:
+        rag_base_text = recent_paragraphs[-1].get("excerpt", "")
+
+    rag_paragraphs = fetch_related_paragraphs(project.id, rag_base_text, db)
     story_paragraphs = fetch_related_story_paragraphs(node_id, db)
     characters = gather_characters_summary(
         project.id,
@@ -447,6 +466,11 @@ def suggest_chapter_thinking(
     locations = gather_locations_summary(project.id, db, base_text=base_text)
     instruction = request.instruction if request else None
 
+    # Fetch story paragraphs context (e.g. from previous chapter end)
+    story_paragraphs = []
+    if previous_chapter and last_nodes:
+        story_paragraphs = fetch_related_story_paragraphs(last_nodes[-1].id, db)
+
     def event_stream():
         mode = request.mode if request else "fast"
         interactive = request.interactive if request else False
@@ -460,7 +484,7 @@ def suggest_chapter_thinking(
             chapter_title=chapter.title or "Untitled Chapter",
             recent_paragraphs=recent_paragraphs,
             rag_paragraphs=rag_paragraphs,
-            story_paragraphs=[],
+            story_paragraphs=story_paragraphs,
             characters=characters,
             locations=locations,
             instruction=instruction,
@@ -470,7 +494,7 @@ def suggest_chapter_thinking(
         ):
             yield f"data: {json.dumps(step_data)}\n\n"
 
-        yield f"data: {json.dumps({'step': 'done', 'rag_context': rag_paragraphs, 'story_context': [], 'recent_paragraphs': recent_paragraphs, 'related_characters': characters, 'related_locations': locations})}\n\n"
+        yield f"data: {json.dumps({'step': 'done', 'rag_context': rag_paragraphs, 'story_context': story_paragraphs, 'recent_paragraphs': recent_paragraphs, 'related_characters': characters, 'related_locations': locations})}\n\n"
         yield "data: [DONE]\n\n"
 
     return StreamingResponse(
@@ -606,3 +630,35 @@ def get_onboarding_summary(
 
     summary_data = generate_onboarding_summary(request.previous_qa)
     return summary_data
+
+
+@router.post("/detect-characters/{project_id}", response_model=List[dict])
+def detect_new_characters(
+    project_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    project = verify_project_ownership(project_id, current_user, db)
+
+    # Gather existing characters
+    existing_chars = (
+        db.query(models.Character.name)
+        .filter(models.Character.project_id == project_id)
+        .all()
+    )
+    existing_names = [c[0] for c in existing_chars]
+
+    # Gather story content (last 100 nodes for context)
+    nodes = (
+        db.query(models.StoryNode)
+        .filter(models.StoryNode.project_id == project_id)
+        .order_by(models.StoryNode.id.desc())
+        .limit(100)
+        .all()
+    )
+
+    story_text = "\n\n".join([n.content for n in nodes if n.content])
+
+    detected = detect_characters(story_text, existing_names)
+
+    return detected

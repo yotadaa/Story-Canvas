@@ -19,6 +19,7 @@ body,
   margin: 0;
   padding: 0;
   /* Theme Variables */
+  --bg-base-color: #FAFAFA;
   --bg-color-1: #FAFAFA;
   --bg-color-2: #F4F6F8;
   --text-primary: #333;
@@ -26,6 +27,11 @@ body,
   --accent-color: #2563eb;
   --card-bg-color: rgba(255, 255, 255, 0.6);
   --glass-blur: 10px;
+  --bg-accent-1: #2563eb;
+  --bg-accent-2: #7dd3fc;
+  --bg-accent-3: #a5b4fc;
+  --bg-accent-opacity: 0.12;
+  --bg-accent-blur: 120px;
   --grid-enabled: 1;
   --grid-opacity: 0.4;
   --grid-size: 24px;
@@ -47,7 +53,8 @@ body,
   -moz-osx-font-smoothing: grayscale;
 
   /* Apply theme variables to root */
-  background: linear-gradient(135deg, var(--bg-color-1) 0%, var(--bg-color-2) 100%);
+  background-color: var(--bg-base-color);
+  background-image: linear-gradient(135deg, var(--bg-color-1) 0%, var(--bg-color-2) 100%);
   color: var(--text-primary);
 }
 
@@ -57,6 +64,8 @@ body,
   box-shadow: 0 10px 30px rgba(0, 0, 0, var(--shadow-strength)), 0 0 0 0.5px var(--surface-border-strong);
   background-color: var(--card-bg-color) !important;
   color: var(--text-primary);
+  backdrop-filter: blur(var(--glass-blur));
+  -webkit-backdrop-filter: blur(var(--glass-blur));
 }
 
 .theme-node {
@@ -64,6 +73,8 @@ body,
   border-color: var(--surface-border);
   box-shadow: 0 0 0 0.5px var(--surface-border-strong);
   background-color: var(--card-bg-color);
+  backdrop-filter: blur(var(--glass-blur));
+  -webkit-backdrop-filter: blur(var(--glass-blur));
 }
 
 .theme-panel input,
@@ -97,6 +108,21 @@ body,
   opacity: calc(var(--grid-opacity) * var(--grid-enabled));
   background-image: radial-gradient(var(--grid-color) 1px, transparent 1px);
   background-size: var(--grid-size) var(--grid-size);
+}
+
+.theme-atmosphere {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+}
+
+.theme-atmosphere .theme-accent {
+  position: absolute;
+  border-radius: 999px;
+  opacity: var(--bg-accent-opacity);
+  filter: blur(var(--bg-accent-blur));
 }
 
 /* Hide scrollbar for a cleaner canvas and dashboard look */

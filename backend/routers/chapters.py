@@ -7,6 +7,11 @@ from ..databases import schemas
 from ..databases.database import get_db
 from ..auth import get_current_user
 from .projects import verify_project_ownership
+from ..services.ai import (
+    detect_characters,
+    detect_locations,
+    compare_entities,
+)
 
 router = APIRouter(prefix="/chapters", tags=["Chapters"])
 
@@ -83,3 +88,108 @@ def delete_chapter(
     db.delete(chapter)
     db.commit()
     return None
+
+
+@router.post("/{chapter_id}/import", response_model=schemas.ChapterImportResponse)
+def import_chapter_content(
+    chapter_id: int,
+    request: schemas.ChapterImportRequest,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    chapter = db.query(models.Chapter).filter(models.Chapter.id == chapter_id).first()
+    if not chapter:
+        raise HTTPException(status_code=404, detail="Chapter not found")
+
+    project = verify_project_ownership(chapter.project_id, current_user, db)
+
+    # 1. Clear existing nodes/edges in this chapter
+    node_ids = [n.id for n in chapter.nodes]
+    if node_ids:
+        db.query(models.StoryEdge).filter(
+            (models.StoryEdge.from_node_id.in_(node_ids))
+            | (models.StoryEdge.to_node_id.in_(node_ids))
+        ).delete(synchronize_session=False)
+
+        db.query(models.StoryNode).filter(models.StoryNode.id.in_(node_ids)).delete(
+            synchronize_session=False
+        )
+
+    # 2. Split text into paragraphs and create nodes
+    paragraphs = [p.strip() for p in request.text.split("\n\n") if p.strip()]
+    created_nodes = []
+    for i, p_text in enumerate(paragraphs):
+        new_node = models.StoryNode(
+            project_id=project.id,
+            chapter_id=chapter_id,
+            type=models.NodeType.narration,
+            content=p_text,
+            pos_x=100 + (i * 300),
+            pos_y=200,
+        )
+        db.add(new_node)
+        created_nodes.append(new_node)
+
+    db.flush()  # To get node IDs
+
+    # 3. Create edges between nodes
+    for i in range(len(created_nodes) - 1):
+        edge = models.StoryEdge(
+            project_id=project.id,
+            from_node_id=created_nodes[i].id,
+            to_node_id=created_nodes[i + 1].id,
+        )
+        db.add(edge)
+
+    # 4. Entity Detection
+    existing_chars = [
+        {"id": c.id, "name": c.name}
+        for c in db.query(models.Character)
+        .filter(models.Character.project_id == project.id)
+        .all()
+    ]
+    existing_locs = [
+        {"id": l.id, "name": l.name}
+        for l in db.query(models.Location)
+        .filter(models.Location.project_id == project.id)
+        .all()
+    ]
+
+    detected_chars_raw = detect_characters(
+        request.text, [c["name"] for c in existing_chars]
+    )
+    detected_locs_raw = detect_locations(
+        request.text, [l["name"] for l in existing_locs]
+    )
+
+    processed_chars = []
+    for char in detected_chars_raw:
+        similar = compare_entities(char["name"], existing_chars, type="character")
+        processed_chars.append(
+            schemas.DetectedEntity(
+                name=char["name"],
+                description=char["description"],
+                is_new=char.get("is_new", True),
+                similar_to=similar,
+            )
+        )
+
+    processed_locs = []
+    for loc in detected_locs_raw:
+        similar = compare_entities(loc["name"], existing_locs, type="location")
+        processed_locs.append(
+            schemas.DetectedEntity(
+                name=loc["name"],
+                description=loc["description"],
+                is_new=loc.get("is_new", True),
+                similar_to=similar,
+            )
+        )
+
+    db.commit()
+
+    return schemas.ChapterImportResponse(
+        nodes_created=len(created_nodes),
+        characters=processed_chars,
+        locations=processed_locs,
+    )

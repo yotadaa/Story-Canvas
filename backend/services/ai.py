@@ -1,5 +1,6 @@
 import os
 import re
+import json
 from typing import List, Dict, Any, Optional, Generator
 
 from openai import OpenAI
@@ -384,6 +385,33 @@ def suggest_chapter_start(
 
 import json as _json
 
+# ── Debug Logger ─────────────────────────────────────────────────────────────
+
+
+def _log_messages(messages: List[Dict[str, str]], step_name: str):
+    """Prints the current conversation history in a readable format for debugging."""
+    print(f"\n\n{'#'*80}")
+    print(f"### [DEBUG] CONVERSATION STATE: {step_name.upper()}")
+    print(f"{'#'*80}")
+    for i, msg in enumerate(messages):
+        role = msg["role"].upper()
+        content = msg["content"]
+
+        # Color codes (Ansi) for terminal
+        color = (
+            "\033[94m"
+            if role == "USER"
+            else "\033[92m" if role == "ASSISTANT" else "\033[93m"
+        )
+        reset = "\033[0m"
+
+        print(f"\n{color}[{role} {i}]{reset}")
+        # Indent content for readability
+        indented = "\n".join("    " + line for line in content.strip().split("\n"))
+        print(indented)
+    print(f"\n{'#'*80}\n")
+
+
 # ── Orchestrator System Prompt ───────────────────────────────────────────────
 
 _ORCHESTRATOR_SYSTEM_PROMPT = (
@@ -412,10 +440,10 @@ def _run_language_analyzer(
     language_ref: str, messages: Optional[List[Dict[str, str]]] = None
 ) -> str:
     prompt = _LANGUAGE_TEMPLATE.format(text=language_ref.strip()[:1000])
-    print(f"\n\n{'='*50}\n[DEBUG] LANGUAGE ANALYZER PROMPT:\n{prompt}\n{'='*50}\n\n")
 
     if messages is not None:
         messages.append({"role": "user", "content": prompt})
+        _log_messages(messages, "Language Analyzer (User Prompt)")
         resp = client.chat.completions.create(
             model=SUGGEST_MODEL,
             messages=messages,
@@ -423,6 +451,9 @@ def _run_language_analyzer(
             max_tokens=50,
         )
     else:
+        print(
+            f"\n\n{'='*50}\n[DEBUG] LANGUAGE ANALYZER PROMPT:\n{prompt}\n{'='*50}\n\n"
+        )
         resp = client.chat.completions.create(
             model=SUGGEST_MODEL,
             messages=[
@@ -436,6 +467,7 @@ def _run_language_analyzer(
     content = resp.choices[0].message.content.strip()
     if messages is not None:
         messages.append({"role": "assistant", "content": content})
+        _log_messages(messages, "Language Analyzer (Assistant Response)")
     return content
 
 
@@ -448,12 +480,11 @@ _INTENT_SYSTEM = (
 )
 
 _INTENT_TEMPLATE = (
-    "Given this story context, analyse the writing task. "
+    "Analyze the writing task based on the provided story context in our history.\n\n"
     "Identify:\n"
     '- "intent": Primary intent (e.g., character_development, escalation, world_building, exposition)\n'
     '- "focus": Key narrative dimensions involved (e.g., moral_dilemma, hidden_agenda)\n'
     '- "depth": Expected output depth (low, medium, or high)\n\n'
-    "Context:\n{context}\n\n"
     "CRITICAL: <output_language>{language}</output_language>\n\n"
     "Example Output:\n"
     '{{"intent": "escalation", "focus": "betrayal_reveal", "depth": "high"}}'
@@ -461,23 +492,14 @@ _INTENT_TEMPLATE = (
 
 
 def _run_intent_analyzer(
-    context: str,
-    characters: List[str],
-    project_title: str,
-    instruction: Optional[str],
     detected_language: str,
     messages: Optional[List[Dict[str, str]]] = None,
 ) -> str:
-    c_block = f"Story context:\n{context.strip()}" if context else ""
-    ch_block = "Active characters: " + ", ".join(characters[:3]) if characters else ""
-    proj_block = f"Project: {project_title}" if project_title else ""
-    instr_block = f"Author's guidance: {instruction}" if instruction else ""
-    combined = "\n\n".join(b for b in [proj_block, c_block, ch_block, instr_block] if b)
-    prompt = _INTENT_TEMPLATE.format(context=combined, language=detected_language)
-    print(f"\n\n{'='*50}\n[DEBUG] INTENT ANALYZER PROMPT:\n{prompt}\n{'='*50}\n\n")
+    prompt = _INTENT_TEMPLATE.format(language=detected_language)
 
     if messages is not None:
         messages.append({"role": "user", "content": prompt})
+        _log_messages(messages, "Intent Analyzer (User Prompt)")
         resp = client.chat.completions.create(
             model=SUGGEST_MODEL,
             messages=messages,
@@ -485,6 +507,7 @@ def _run_intent_analyzer(
             response_format={"type": "json_object"},
         )
     else:
+        print(f"\n\n{'='*50}\n[DEBUG] INTENT ANALYZER PROMPT:\n{prompt}\n{'='*50}\n\n")
         resp = client.chat.completions.create(
             model=SUGGEST_MODEL,
             messages=[
@@ -498,6 +521,7 @@ def _run_intent_analyzer(
     content = resp.choices[0].message.content.strip()
     if messages is not None:
         messages.append({"role": "assistant", "content": content})
+        _log_messages(messages, "Intent Analyzer (Assistant Response)")
     return content
 
 
@@ -588,8 +612,7 @@ _STATE_TRACKER_SYSTEM = (
 )
 
 _STATE_TRACKER_TEMPLATE = (
-    "Analyze the story context and extract the CURRENT narrative state.\n\n"
-    "{context}\n\n"
+    "Analyze the story context provided in our history and extract the CURRENT underlying narrative state.\n\n"
     "Extract:\n"
     '- "tension": Float from 0.0 (calm) to 1.0 (climax)\n'
     '- "character_dynamics": Key relationships and their current standing (e.g., "trust_elena_leo: fragile")\n'
@@ -601,23 +624,14 @@ _STATE_TRACKER_TEMPLATE = (
 
 
 def _run_state_tracker(
-    context: str,
-    characters: List[str],
-    project_title: str,
     detected_language: str,
     messages: Optional[List[Dict[str, str]]] = None,
 ) -> str:
-    c_block = f"Story context:\n{context.strip()[:1000]}" if context else "(no context)"
-    ch_block = "Active characters: " + ", ".join(characters) if characters else ""
-    proj_block = f"Project: {project_title}" if project_title else ""
-    combined = "\n\n".join(b for b in [proj_block, c_block, ch_block] if b)
-    prompt = _STATE_TRACKER_TEMPLATE.format(
-        context=combined, language=detected_language
-    )
-    print(f"\n\n{'='*50}\n[DEBUG] STATE TRACKER PROMPT:\n{prompt}\n{'='*50}\n\n")
+    prompt = _STATE_TRACKER_TEMPLATE.format(language=detected_language)
 
     if messages is not None:
         messages.append({"role": "user", "content": prompt})
+        _log_messages(messages, "State Tracker (User Prompt)")
         resp = client.chat.completions.create(
             model=SUGGEST_MODEL,
             messages=messages,
@@ -625,6 +639,7 @@ def _run_state_tracker(
             response_format={"type": "json_object"},
         )
     else:
+        print(f"\n\n{'='*50}\n[DEBUG] STATE TRACKER PROMPT:\n{prompt}\n{'='*50}\n\n")
         resp = client.chat.completions.create(
             model=SUGGEST_MODEL,
             messages=[
@@ -638,22 +653,23 @@ def _run_state_tracker(
     content = resp.choices[0].message.content.strip()
     if messages is not None:
         messages.append({"role": "assistant", "content": content})
+        _log_messages(messages, "State Tracker (Assistant Response)")
     return content
 
 
 _NARRATIVE_DECISION_SYSTEM = (
     "You are an elite narrative decision maker. Your job is to look at the current state and intent, "
-    "and plot 3 distinct, clearly described micro-paths forward (e.g. 'Character A confronts Character B', 'A sudden storm forces them to take shelter'). "
+    "and plot 3 distinct, clearly described micro-paths forward. "
+    "The options for the user MUST be concise, desire-based, and phrased as narrative directions "
+    "(e.g. 'Konfrontasi dengan Elara', 'Misteri surat misterius', 'Pelarian mendadak'). "
     "You MUST choose ONE best path that changes the state. Output ONLY a valid JSON object."
 )
 
 _NARRATIVE_DECISION_TEMPLATE = (
-    "Given the Intent and Before State, decide how the story progresses.\n\n"
-    "Intent:\n{intent}\n\n"
-    "Before State:\n{state}\n\n"
-    "RAG Lore Context (If any):\n{rag_context}\n\n"
-    "Current Context:\n{context}\n\n"
-    "Step 1: Generate 3 distinct and clearly explained narrative directions (do NOT literally output 'path A', 'path B'). Each should be a short sentence.\n"
+    "Based on the story context and intent in our history, decide how the story progresses.\n\n"
+    "Step 1: Generate 3 distinct and clearly explained narrative directions. "
+    "Each choice in the 'options' array MUST be concise (max 10 words) and focus on the user's desire for the plot "
+    "(e.g., focus on a specific character, a reveal, or a tone shift).\n"
     "Step 2: Evaluate which one drives the story forward best based on the Intent.\n"
     "Step 3: Choose ONE path.\n"
     "Step 4: Predict the 'After State' (how the tension, dynamics, or threads change) if this path is taken.\n\n"
@@ -661,42 +677,25 @@ _NARRATIVE_DECISION_TEMPLATE = (
     "Expected JSON Format:\n"
     "{{\n"
     '  "options": [\n'
-    '    "Short descriptive explanation of the first path option...",\n'
-    '    "Short descriptive explanation of the second path option...",\n'
-    '    "Short descriptive explanation of the third path option..."\n'
+    '    "Short, desire-based choice (e.g. Misteri kematian Putra Count)...",\n'
+    '    "Short, desire-based choice (e.g. Ketegangan Alon dan Evan)...",\n'
+    '    "Short, desire-based choice (e.g. Rencana pelarian Deus)..."\n'
     "  ],\n"
-    '  "chosen_path": "The best path...",\n'
+    '  "chosen_path": "The full descriptive explanation of the chosen path...",\n'
     '  "after_state": {{"tension": 0.8, "character_dynamics": "...", "unresolved_threads": ["..."]}}\n'
     "}}"
 )
 
 
 def _run_complex_narrative_decision(
-    intent_text: str,
-    state_text: str,
-    rag_context: str,
-    context: str,
-    characters: List[str],
-    project_title: str,
     detected_language: str,
     messages: Optional[List[Dict[str, str]]] = None,
 ) -> str:
-    c_block = f"Story context:\n{context.strip()[:1000]}" if context else "(no context)"
-    ch_block = "Active characters: " + ", ".join(characters) if characters else ""
-    proj_block = f"Project: {project_title}" if project_title else ""
-    combined_ctx = "\n\n".join(b for b in [proj_block, c_block, ch_block] if b)
-    rag_excerpt = rag_context.strip()[:1000] if rag_context else "(no rag context)"
-    prompt = _NARRATIVE_DECISION_TEMPLATE.format(
-        intent=intent_text,
-        state=state_text,
-        rag_context=rag_excerpt,
-        context=combined_ctx,
-        language=detected_language,
-    )
-    print(f"\n\n{'='*50}\n[DEBUG] NARRATIVE DECISION PROMPT:\n{prompt}\n{'='*50}\n\n")
+    prompt = _NARRATIVE_DECISION_TEMPLATE.format(language=detected_language)
 
     if messages is not None:
         messages.append({"role": "user", "content": prompt})
+        _log_messages(messages, "Narrative Decision (User Prompt)")
         resp = client.chat.completions.create(
             model=SUGGEST_MODEL,
             messages=messages,
@@ -704,6 +703,9 @@ def _run_complex_narrative_decision(
             response_format={"type": "json_object"},
         )
     else:
+        print(
+            f"\n\n{'='*50}\n[DEBUG] NARRATIVE DECISION PROMPT:\n{prompt}\n{'='*50}\n\n"
+        )
         resp = client.chat.completions.create(
             model=SUGGEST_MODEL,
             messages=[
@@ -717,6 +719,7 @@ def _run_complex_narrative_decision(
     content = resp.choices[0].message.content.strip()
     if messages is not None:
         messages.append({"role": "assistant", "content": content})
+        _log_messages(messages, "Narrative Decision (Assistant Response)")
     return content
 
 
@@ -777,9 +780,7 @@ _STATE_DELTA_VALIDATOR_SYSTEM = (
 )
 
 _STATE_DELTA_VALIDATOR_TEMPLATE = (
-    "Review the proposed narrative decision delta.\n\n"
-    "Before State:\n{state}\n\n"
-    "Chosen Path & After State:\n{decision}\n\n"
+    "Review the proposed narrative decision delta based on our conversation history.\n\n"
     "Validate:\n"
     "1. Did the tension change meaningfully?\n"
     "2. Did character dynamics shift?\n"
@@ -790,22 +791,14 @@ _STATE_DELTA_VALIDATOR_TEMPLATE = (
 
 
 def _run_state_delta_validator(
-    state_text: str,
-    decision_text: str,
     detected_language: str,
     messages: Optional[List[Dict[str, str]]] = None,
 ) -> str:
-    prompt = _STATE_DELTA_VALIDATOR_TEMPLATE.format(
-        state=state_text,
-        decision=decision_text,
-        language=detected_language,
-    )
-    print(
-        f"\n\n{'='*50}\n[DEBUG] STATE DELTA VALIDATOR PROMPT:\n{prompt}\n{'='*50}\n\n"
-    )
+    prompt = _STATE_DELTA_VALIDATOR_TEMPLATE.format(language=detected_language)
 
     if messages is not None:
         messages.append({"role": "user", "content": prompt})
+        _log_messages(messages, "State Delta Validator (User Prompt)")
         resp = client.chat.completions.create(
             model=SUGGEST_MODEL,
             messages=messages,
@@ -813,6 +806,9 @@ def _run_state_delta_validator(
             max_tokens=300,
         )
     else:
+        print(
+            f"\n\n{'='*50}\n[DEBUG] STATE DELTA VALIDATOR PROMPT:\n{prompt}\n{'='*50}\n\n"
+        )
         resp = client.chat.completions.create(
             model=SUGGEST_MODEL,
             messages=[
@@ -826,6 +822,7 @@ def _run_state_delta_validator(
     content = resp.choices[0].message.content.strip()
     if messages is not None:
         messages.append({"role": "assistant", "content": content})
+        _log_messages(messages, "State Delta Validator (Assistant Response)")
     return content
 
 
@@ -838,12 +835,7 @@ _SYNTHESIZER_SYSTEM = (
 )
 
 _SYNTHESIZER_TEMPLATE = (
-    "Based on the following validated reasoning, write exactly 3 story continuation ideas.\n\n"
-    "Reasoning summary:\n{execution}\n\n"
-    "Validator notes:\n{validation}\n\n"
-    "Original intent:\n{intent}\n\n"
-    "{context_payload}\n\n"
-    "{instruction_block}"
+    "Based on the validated reasoning in our conversation, write exactly 3 story continuation ideas.\n\n"
     "Rules:\n"
     "- Each idea: max 2 sentences (UNLESS the author requested a specific format like dialogue, then write as much as needed to fulfill the format).\n"
     "- Ideas must be distinct from each other\n"
@@ -854,38 +846,16 @@ _SYNTHESIZER_TEMPLATE = (
 
 
 def _run_synthesizer(
-    intent_text: str,
-    execution_text: str,
-    validation_text: str,
-    context: str,
-    characters: List[str],
-    project_title: str,
     detected_language: str,
-    instruction: Optional[str] = None,
     messages: Optional[List[Dict[str, str]]] = None,
 ) -> List[str]:
-    c_block = f"Story context:\n{context.strip()[:1000]}" if context else "(no context)"
-    ch_block = "Active characters: " + ", ".join(characters) if characters else ""
-    proj_block = f"Project: {project_title}" if project_title else ""
-    context_payload = "\n\n".join(b for b in [proj_block, c_block, ch_block] if b)
-
-    instr_block = (
-        f"AUTHOR'S SPECIFIC REQUEST:\n{instruction}\n(You MUST fulfill this request exactly, prioritizing it over all other rules.)\n\n"
-        if instruction
-        else ""
-    )
     prompt = _SYNTHESIZER_TEMPLATE.format(
-        intent=intent_text,
-        execution=execution_text,
-        validation=validation_text,
-        context_payload=context_payload,
         language=detected_language,
-        instruction_block=instr_block,
     )
-    print(f"\n\n{'='*50}\n[DEBUG] SYNTHESIZER PROMPT:\n{prompt}\n{'='*50}\n\n")
 
     if messages is not None:
         messages.append({"role": "user", "content": prompt})
+        _log_messages(messages, "Synthesizer (User Prompt)")
         resp = client.chat.completions.create(
             model=SUGGEST_MODEL,
             messages=messages,
@@ -893,6 +863,7 @@ def _run_synthesizer(
             max_tokens=600,
         )
     else:
+        print(f"\n\n{'='*50}\n[DEBUG] SYNTHESIZER PROMPT:\n{prompt}\n{'='*50}\n\n")
         resp = client.chat.completions.create(
             model=SUGGEST_MODEL,
             messages=[
@@ -906,6 +877,7 @@ def _run_synthesizer(
     full = resp.choices[0].message.content.strip()
     if messages is not None:
         messages.append({"role": "assistant", "content": full})
+        _log_messages(messages, "Synthesizer (Assistant Response)")
 
     import re as _re
 
@@ -928,7 +900,6 @@ _LIGHT_SYSTEM = (
 _LIGHT_TEMPLATE = (
     "Story task: generate 3 continuation ideas.\n\n"
     "Intent: {intent}\n\n"
-    "Story Content:\n{context}\n\n"
     "{instruction_block}"
     "Reason briefly (3-5 sentences), then start a new section with:\nIDEAS:\n\n"
     "CRITICAL: <output_language>{language}</output_language>"
@@ -937,9 +908,9 @@ _LIGHT_TEMPLATE = (
 
 def _run_light_reasoning(
     intent_text: str,
-    context: str,
     detected_language: str,
     instruction: Optional[str] = None,
+    messages: Optional[List[Dict[str, str]]] = None,
 ) -> tuple:
     import re as _re
 
@@ -950,21 +921,35 @@ def _run_light_reasoning(
     )
     prompt = _LIGHT_TEMPLATE.format(
         intent=intent_text,
-        context=context.strip(),
         language=detected_language,
         instruction_block=instr_block,
     )
-    print(f"\n\n{'='*50}\n[DEBUG] LIGHT REASONING PROMPT:\n{prompt}\n{'='*50}\n\n")
-    resp = client.chat.completions.create(
-        model=SUGGEST_MODEL,
-        messages=[
-            {"role": "system", "content": _LIGHT_SYSTEM},
-            {"role": "user", "content": prompt},
-        ],
-        temperature=0.7,
-        max_tokens=600,
-    )
+
+    if messages is not None:
+        messages.append({"role": "user", "content": prompt})
+        _log_messages(messages, "Light Reasoning (User Prompt)")
+        resp = client.chat.completions.create(
+            model=SUGGEST_MODEL,
+            messages=messages,
+            temperature=0.7,
+            max_tokens=600,
+        )
+    else:
+        print(f"\n\n{'='*50}\n[DEBUG] LIGHT REASONING PROMPT:\n{prompt}\n{'='*50}\n\n")
+        resp = client.chat.completions.create(
+            model=SUGGEST_MODEL,
+            messages=[
+                {"role": "system", "content": _LIGHT_SYSTEM},
+                {"role": "user", "content": prompt},
+            ],
+            temperature=0.7,
+            max_tokens=600,
+        )
+
     full = resp.choices[0].message.content.strip()
+    if messages is not None:
+        messages.append({"role": "assistant", "content": full})
+        _log_messages(messages, "Light Reasoning (Assistant Response)")
     split = _re.split(r"\nIDEAS\s*:\s*\n", full, maxsplit=1, flags=_re.IGNORECASE)
     reasoning = split[0].strip() if len(split) == 2 else ""
     ideas_raw = split[1].strip() if len(split) == 2 else full
@@ -993,6 +978,10 @@ def suggest_next_thinking(
     instruction: Optional[str] = None,
     project_title: str = "",
     project_description: str = "",
+    interactive: bool = False,
+    steered_path: Optional[str] = None,
+    intent_text_override: Optional[str] = None,
+    before_state_override: Optional[str] = None,
 ) -> Generator[Dict[str, str], None, None]:
     """
     Full Deep Reasoning Orchestration Pipeline.
@@ -1040,6 +1029,7 @@ def suggest_next_thinking(
         language_ref = "(No existing text provided, assume Indonesian unless instructed otherwise.)"
 
     if not client:
+        # (Mock logic preserved)
         yield _step(
             "language_analyzer",
             "Language Analyzer",
@@ -1072,31 +1062,74 @@ def suggest_next_thinking(
         yield _step("output", "output", "\n".join(FALLBACK_SUGGESTIONS))
         return
 
+    # Initialize conversational history
+    messages = [{"role": "system", "content": _ORCHESTRATOR_SYSTEM_PROMPT}]
+
+    # --- Context Seeding (The Foundation) ---
+    rag_text_block = "\n".join([f"- {p.get('excerpt', '')}" for p in rag_paragraphs])
+    story_text_block = "\n".join(
+        [f"- {p.get('excerpt', '')}" for p in story_paragraphs]
+    )
+    context_seed = (
+        f"PROJECT: {project_title}\n"
+        f"DESCRIPTION: {project_description}\n\n"
+        f"CHARACTERS: {', '.join(characters) if characters else 'None'}\n"
+        f"LOCATIONS: {', '.join(locations) if locations else 'None'}\n\n"
+        f"STORY CONTEXT (CURRENT PARAGRAPH): {context}\n\n"
+        f"NARRATIVE HISTORY (PREVIOUS NODES):\n{story_text_block}\n\n"
+        f"REFERENCE INSPIRATION (FROM EXTERNAL FILES / LORE):\n{rag_text_block}\n\n"
+        f"AUTHOR'S INSTRUCTION: {instruction}"
+    )
+    messages.append(
+        {
+            "role": "user",
+            "content": f"Here is the foundational context for our narrative reasoning session:\n\n{context_seed}",
+        }
+    )
+    messages.append(
+        {
+            "role": "assistant",
+            "content": "I have received the story context and instructions. I will maintain this context throughout our reasoning steps.",
+        }
+    )
+    _log_messages(messages, "Context Seeding (Initialization)")
+
     # ── MODULE 0: Language Analyzer ───────────────────────────────────────────
     yield _step("language_analyzer", "Language Analyzer", "")
-    print(
-        f"\n\n{'='*50}\n[DEBUG] ORIGINAL LANGUAGE_REF (before truncation):\n{language_ref}\n{'='*50}\n\n"
-    )
     try:
-        detected_language = _run_language_analyzer(language_ref)
-        print(f"[DEBUG] DETECTED LANGUAGE RESULT: {detected_language}\n")
+        detected_language = _run_language_analyzer(language_ref, messages=messages)
     except Exception as e:
         yield _step("language_analyzer", "Language Analyzer", f"⚠ Error: {e}")
         detected_language = "Indonesian (Formal/Baku)"
 
     yield _step("language_analyzer", "Language Analyzer", detected_language)
 
-    # ── MODULE 1: Intent Analyzer ─────────────────────────────────────────────
-    yield _step("intent_analyzer", "Intent Analyzer", "")
-    try:
-        intent_text = _run_intent_analyzer(
-            context, characters, project_title, instruction, detected_language
+    if steered_path and intent_text_override and before_state_override:
+        intent_text = intent_text_override
+        before_state = before_state_override
+        # In light mode, we don't really have a complex 'decision' step, but we seed the steered path as part of reasoning.
+        messages.append(
+            {
+                "role": "user",
+                "content": "Resume reasoning with the following established intent and narrative state.",
+            }
         )
-    except Exception as e:
-        yield _step("intent_analyzer", "Intent Analyzer", f"⚠ Error: {e}")
-        intent_text = "Generate story continuation ideas that develop characters and advance plot."
-
-    yield _step("intent_analyzer", "Intent Analyzer", intent_text)
+        messages.append(
+            {
+                "role": "assistant",
+                "content": f"Intent: {intent_text}\nBefore State: {before_state}\nUser's Steered Path: {steered_path}",
+            }
+        )
+        yield _step("intent_analyzer", "Intent Analyzer", intent_text)
+    else:
+        # ── MODULE 1: Intent Analyzer ─────────────────────────────────────────────
+        yield _step("intent_analyzer", "Intent Analyzer", "")
+        try:
+            intent_text = _run_intent_analyzer(detected_language, messages=messages)
+        except Exception as e:
+            yield _step("intent_analyzer", "Intent Analyzer", f"⚠ Error: {e}")
+            intent_text = "Generate story continuation."
+        yield _step("intent_analyzer", "Intent Analyzer", intent_text)
 
     # ── MODULE 2: Complexity Estimator ────────────────────────────────────────
     yield _step("complexity_estimator", "Complexity Estimator", "")
@@ -1120,12 +1153,11 @@ def suggest_next_thinking(
         yield _step("reasoning_planner", "Reasoning Planner", "")
         yield _step("reasoning_executor", "Reasoning Executor", "")
         try:
-            # Pass language_ref as context so the LLM knows what language to output
-            combined_context = (
-                f"Context:\n{context}\n\nLanguage Reference:\n{language_ref}"
-            )
             reasoning_text, light_ideas = _run_light_reasoning(
-                intent_text, combined_context, detected_language, instruction
+                intent_text,
+                detected_language,
+                instruction,
+                messages=messages,
             )
         except Exception as e:
             yield _step("reasoning_executor", "Reasoning Executor", f"⚠ Error: {e}")
@@ -1141,11 +1173,29 @@ def suggest_next_thinking(
             "Reasoning Executor",
             reasoning_text or "Reasoning completed.",
         )
-        yield _step(
-            "validator",
-            "Validator / Critic",
-            "✓ Light reasoning validated.\n✓ Ideas align with intent.",
-        )
+        if interactive and not steered_path:
+            import json as _json
+
+            # For light mode interactive, we suggest directions based on intent
+            # since there's no dedicated 'narrative decision' step beforehand.
+            options = [
+                "Proceed forward gently",
+                "Introduce a sudden twist",
+                "Focus on emotional reaction",
+            ]
+            yield _step(
+                "interactive_prompt",
+                "Waiting for Narrative Direction",
+                _json.dumps(
+                    {
+                        "options": options,
+                        "intent_text": intent_text,
+                        "before_state": "Light Reasoning Mode",
+                    }
+                ),
+            )
+            return
+
         yield _step("synthesizer", "Response Synthesizer", "")
         yield _step(
             "synthesizer",
@@ -1197,18 +1247,14 @@ def suggest_next_thinking(
     yield _step("synthesizer", "Response Synthesizer", "")
     try:
         final_ideas = _run_synthesizer(
-            intent_text,
-            execution_text,
-            validation_text,
-            context,
-            (characters or []),
-            project_title,
             detected_language,
-            instruction,
+            messages=messages,
         )
     except Exception as e:
         yield _step("synthesizer", "Response Synthesizer", f"⚠ Synthesis error: {e}")
         final_ideas = FALLBACK_SUGGESTIONS
+
+    _log_messages(messages, "Final Pipeline Completion")
 
     yield _step(
         "synthesizer",
@@ -1285,6 +1331,35 @@ def suggest_next_complex(
     # Initialize conversational history
     messages = [{"role": "system", "content": _ORCHESTRATOR_SYSTEM_PROMPT}]
 
+    # --- Context Seeding (The Foundation) ---
+    rag_text_block = "\n".join([f"- {p.get('excerpt', '')}" for p in rag_paragraphs])
+    story_text_block = "\n".join(
+        [f"- {p.get('excerpt', '')}" for p in story_paragraphs]
+    )
+    context_seed = (
+        f"PROJECT: {project_title}\n"
+        f"DESCRIPTION: {project_description}\n\n"
+        f"CHARACTERS: {', '.join(characters) if characters else 'None'}\n"
+        f"LOCATIONS: {', '.join(locations) if locations else 'None'}\n\n"
+        f"STORY CONTEXT (CURRENT PARAGRAPH): {context}\n\n"
+        f"NARRATIVE HISTORY (PREVIOUS NODES):\n{story_text_block}\n\n"
+        f"REFERENCE INSPIRATION (FROM EXTERNAL FILES / LORE):\n{rag_text_block}\n\n"
+        f"AUTHOR'S INSTRUCTION: {instruction}"
+    )
+    messages.append(
+        {
+            "role": "user",
+            "content": f"Here is the foundational context for our narrative reasoning session:\n\n{context_seed}",
+        }
+    )
+    messages.append(
+        {
+            "role": "assistant",
+            "content": "I have received the story context and instructions. I will maintain this context throughout our reasoning steps.",
+        }
+    )
+    _log_messages(messages, "Context Seeding (Initialization)")
+
     # 1. Language Analyzer
     yield _step("language_analyzer", "Language Analyzer", "")
     try:
@@ -1320,14 +1395,7 @@ def suggest_next_complex(
         # 2. Intent Analyzer
         yield _step("intent_analyzer", "Intent Analyzer", "")
         try:
-            intent_text = _run_intent_analyzer(
-                context,
-                characters,
-                project_title,
-                instruction,
-                detected_language,
-                messages=messages,
-            )
+            intent_text = _run_intent_analyzer(detected_language, messages=messages)
         except Exception as e:
             yield _step("intent_analyzer", "Intent Analyzer", f"⚠ Error: {e}")
             intent_text = "Generate story continuation."
@@ -1336,9 +1404,7 @@ def suggest_next_complex(
         # 3. State Tracker
         yield _step("state_tracker", "State Tracker", "")
         try:
-            before_state = _run_state_tracker(
-                context, characters, project_title, detected_language, messages=messages
-            )
+            before_state = _run_state_tracker(detected_language, messages=messages)
         except Exception as e:
             yield _step("state_tracker", "State Tracker", f"⚠ Error: {e}")
             before_state = '{"tension": 0.5, "character_dynamics": "unknown", "unresolved_threads": []}'
@@ -1347,14 +1413,7 @@ def suggest_next_complex(
         # 4. Narrative Decision Step (Branching & Collapsing)
         yield _step("narrative_decision", "Narrative Decision", "")
         try:
-            rag_text_block = "\n".join([p.get("excerpt", "") for p in rag_paragraphs])
             decision_text = _run_complex_narrative_decision(
-                intent_text,
-                before_state,
-                rag_text_block,
-                context,
-                characters,
-                project_title,
                 detected_language,
                 messages=messages,
             )
@@ -1400,7 +1459,7 @@ def suggest_next_complex(
     yield _step("validator", "State Delta Validator", "")
     try:
         validation_text = _run_state_delta_validator(
-            before_state, decision_text, detected_language, messages=messages
+            detected_language, messages=messages
         )
     except Exception as e:
         validation_text = "✓ Narrative delta appears valid."
@@ -1409,18 +1468,8 @@ def suggest_next_complex(
     # 6. Response Synthesizer
     yield _step("synthesizer", "Response Synthesizer", "")
     try:
-        full_complex_reasoning = (
-            f"Before State:\n{before_state}\n\nNarrative Decision:\n{decision_text}"
-        )
         final_ideas = _run_synthesizer(
-            intent_text,
-            full_complex_reasoning,
-            validation_text,
-            context,
-            (characters or []),
-            project_title,
             detected_language,
-            instruction,
             messages=messages,
         )
     except Exception as e:
@@ -1432,6 +1481,7 @@ def suggest_next_complex(
         "Response Synthesizer",
         "Ideas synthesized from complex reasoning.",
     )
+    _log_messages(messages, "Final Pipeline Completion")
     yield _step("output", "output", "\n".join(final_ideas[:3]))
 
 
@@ -1504,6 +1554,10 @@ def suggest_chapter_start_thinking(
     instruction: Optional[str] = None,
     project_title: str = "",
     project_description: str = "",
+    interactive: bool = False,
+    steered_path: Optional[str] = None,
+    intent_text_override: Optional[str] = None,
+    before_state_override: Optional[str] = None,
 ) -> Generator[Dict[str, str], None, None]:
     """Chapter start variant — reuses full pipeline with chapter-specific context."""
     recent_paragraphs = recent_paragraphs or []
@@ -1543,6 +1597,10 @@ def suggest_chapter_start_thinking(
         instruction=chapter_instruction,
         project_title=project_title,
         project_description=project_description,
+        interactive=interactive,
+        steered_path=steered_path,
+        intent_text_override=intent_text_override,
+        before_state_override=before_state_override,
     )
 
 
@@ -1623,6 +1681,45 @@ def fetch_related_story_paragraphs(
         return []
 
     base_text = node.content or node.title or ""
+    if not base_text:
+        # User requested: "Jika paragraf kosong, maka fokus RAG adalah paragraf sebelumnya"
+        prev_node = (
+            db.query(models.StoryNode)
+            .filter(
+                models.StoryNode.chapter_id == node.chapter_id,
+                models.StoryNode.pos_y < node.pos_y,
+            )
+            .order_by(models.StoryNode.pos_y.desc())
+            .first()
+        )
+        if not prev_node:
+            # Look back to previous chapter if this is the start of current chapter
+            current_chapter = (
+                db.query(models.Chapter)
+                .filter(models.Chapter.id == node.chapter_id)
+                .first()
+            )
+            if current_chapter:
+                prev_chapter = (
+                    db.query(models.Chapter)
+                    .filter(
+                        models.Chapter.project_id == node.project_id,
+                        models.Chapter.order_index < current_chapter.order_index,
+                    )
+                    .order_by(models.Chapter.order_index.desc())
+                    .first()
+                )
+                if prev_chapter:
+                    prev_node = (
+                        db.query(models.StoryNode)
+                        .filter(models.StoryNode.chapter_id == prev_chapter.id)
+                        .order_by(models.StoryNode.pos_y.desc())
+                        .first()
+                    )
+
+        if prev_node:
+            base_text = prev_node.content or prev_node.title or ""
+
     if not base_text:
         return []
 
@@ -1740,6 +1837,36 @@ def fetch_recent_paragraphs(
     nodes = query.order_by(
         models.StoryNode.pos_y.asc(), models.StoryNode.created_at.asc()
     ).all()
+
+    # Global look-back: If no recent nodes in current chapter, look at previous chapter
+    if node.chapter_id and (not nodes or (len(nodes) == 1 and nodes[0].id == node_id)):
+        current_chapter = (
+            db.query(models.Chapter)
+            .filter(models.Chapter.id == node.chapter_id)
+            .first()
+        )
+        if current_chapter:
+            prev_chapter = (
+                db.query(models.Chapter)
+                .filter(
+                    models.Chapter.project_id == node.project_id,
+                    models.Chapter.order_index < current_chapter.order_index,
+                )
+                .order_by(models.Chapter.order_index.desc())
+                .first()
+            )
+            if prev_chapter:
+                prev_nodes = (
+                    db.query(models.StoryNode)
+                    .filter(models.StoryNode.chapter_id == prev_chapter.id)
+                    .order_by(
+                        models.StoryNode.pos_y.asc(), models.StoryNode.created_at.asc()
+                    )
+                    .all()
+                )
+                if prev_nodes:
+                    # Prepend nodes from previous chapter
+                    nodes = prev_nodes + nodes
     if not nodes:
         return []
 
@@ -1748,17 +1875,24 @@ def fetch_recent_paragraphs(
         return []
 
     recent_nodes = nodes[max(0, idx - limit) : idx]
-    chapter = (
-        db.query(models.Chapter).filter(models.Chapter.id == node.chapter_id).first()
-    )
-    chapter_title = chapter.title if chapter else "Untitled Chapter"
-    chapter_order = chapter.order_index if chapter else 0
+
+    # Pre-fetch chapter info for all involved chapters
+    chapter_ids = list(set(item.chapter_id for item in recent_nodes))
+    chapters_map = {
+        c.id: {"title": c.title, "order": c.order_index}
+        for c in db.query(models.Chapter)
+        .filter(models.Chapter.id.in_(chapter_ids))
+        .all()
+    }
+
     return [
         {
             "node_id": item.id,
             "excerpt": _format_excerpt(item.content or item.title or ""),
-            "chapter_title": chapter_title,
-            "chapter_order": chapter_order,
+            "chapter_title": chapters_map.get(item.chapter_id, {}).get(
+                "title", "Untitled Chapter"
+            ),
+            "chapter_order": chapters_map.get(item.chapter_id, {}).get("order", 0),
             "paragraph_index": (nodes.index(item) + 1) if item in nodes else None,
         }
         for item in recent_nodes
@@ -1994,3 +2128,219 @@ Do NOT wrap the JSON in markdown code blocks.
             "characters": [],
             "starting_narrative": "",
         }
+
+
+def detect_characters(
+    story_text: str, existing_characters: List[str]
+) -> List[Dict[str, Any]]:
+    if not client or not story_text:
+        return []
+
+    existing_chars_str = (
+        ", ".join(existing_characters) if existing_characters else "None"
+    )
+
+    prompt = f"""
+    Analyze the following story excerpt and identify all characters.
+    Be thorough. If a character is already in this list: [{existing_chars_str}], include them but note they are existing.
+    
+    For each character found, provide:
+    1. Their full name or most common designation.
+    2. A brief 1-sentence description or role.
+    3. 'is_new': boolean (true if NOT in the existing list).
+    
+    Return the result as a JSON object with a key 'characters' containing the list:
+    {{
+        "characters": [
+            {{"name": "...", "description": "...", "is_new": true/false}},
+            ...
+        ]
+    }}
+    
+    STORY EXCERPT:
+    {story_text}
+    """
+
+    try:
+        response = client.chat.completions.create(
+            model=SUGGEST_MODEL,
+            messages=[
+                {
+                    "role": "system",
+                    "content": "You are a literary assistant who identifies and tracks characters in a story.",
+                },
+                {"role": "user", "content": prompt},
+            ],
+            response_format={"type": "json_object"},
+        )
+        content = response.choices[0].message.content
+        if not content:
+            return []
+
+        data = json.loads(content)
+        raw_list = data.get("characters", [])
+        if not isinstance(raw_list, list):
+            return []
+
+        validated = []
+        for item in raw_list:
+            if isinstance(item, dict) and "name" in item:
+                # Ensure all required keys exist
+                validated.append(
+                    {
+                        "name": str(item.get("name", "Unknown")),
+                        "description": str(item.get("description", "")),
+                        "is_new": bool(item.get("is_new", True)),
+                    }
+                )
+            elif isinstance(item, (list, tuple)) and len(item) > 0:
+                # Fallback for list-of-lists format
+                validated.append(
+                    {
+                        "name": str(item[0]),
+                        "description": str(item[1]) if len(item) > 1 else "",
+                        "is_new": bool(item[2]) if len(item) > 2 else True,
+                    }
+                )
+            elif isinstance(item, str):
+                # Fallback for simple string list
+                validated.append({"name": item, "description": "", "is_new": True})
+        return validated
+    except Exception as e:
+        print(f"Character Detection Error: {e}")
+        return []
+
+
+def detect_locations(
+    story_text: str, existing_locations: List[str]
+) -> List[Dict[str, Any]]:
+    if not client or not story_text:
+        return []
+
+    existing_locs_str = ", ".join(existing_locations) if existing_locations else "None"
+
+    prompt = f"""
+    Analyze the following story excerpt and identify all specific locations or settings described.
+    Be thorough. If a location is already in this list: [{existing_locs_str}], include it but note it is existing.
+    
+    For each location found, provide:
+    1. The name of the place.
+    2. A brief 1-sentence description of its appearance or atmosphere.
+    3. 'is_new': boolean (true if NOT in the existing list).
+    
+    Return the result as a JSON object with a key 'locations' containing the list:
+    {{
+        "locations": [
+            {{"name": "...", "description": "...", "is_new": true/false}},
+            ...
+        ]
+    }}
+    
+    STORY EXCERPT:
+    {story_text}
+    """
+
+    try:
+        response = client.chat.completions.create(
+            model=SUGGEST_MODEL,
+            messages=[
+                {
+                    "role": "system",
+                    "content": "You are a literary assistant who identifies and tracks settings and locations in a story.",
+                },
+                {"role": "user", "content": prompt},
+            ],
+            response_format={"type": "json_object"},
+        )
+        content = response.choices[0].message.content
+        if not content:
+            return []
+
+        data = json.loads(content)
+        raw_list = data.get("locations", [])
+        if not isinstance(raw_list, list):
+            return []
+
+        validated = []
+        for item in raw_list:
+            if isinstance(item, dict) and "name" in item:
+                validated.append(
+                    {
+                        "name": str(item.get("name", "Unknown")),
+                        "description": str(item.get("description", "")),
+                        "is_new": bool(item.get("is_new", True)),
+                    }
+                )
+            elif isinstance(item, (list, tuple)) and len(item) > 0:
+                validated.append(
+                    {
+                        "name": str(item[0]),
+                        "description": str(item[1]) if len(item) > 1 else "",
+                        "is_new": bool(item[2]) if len(item) > 2 else True,
+                    }
+                )
+            elif isinstance(item, str):
+                validated.append({"name": item, "description": "", "is_new": True})
+        return validated
+    except Exception as e:
+        print(f"Location Detection Error: {e}")
+        return []
+
+
+def compare_entities(
+    new_entity_name: str,
+    existing_entities: List[Dict[str, Any]],
+    type: str = "character",
+) -> Optional[Dict[str, Any]]:
+    """
+    Checks if a new entity (character/location) is similar to any existing ones.
+    Returns the most similar existing entity if similarity is high.
+    """
+    if not new_entity_name or not existing_entities:
+        return None
+
+    # First: Simple name match (case-insensitive)
+    for existing in existing_entities:
+        if new_entity_name.lower().strip() == existing["name"].lower().strip():
+            return {**existing, "match_type": "exact"}
+
+    # Second: LLM based fuzzy check for nicknames or variations
+    existing_list_str = ", ".join(
+        [f"{e['id']}: {e['name']}" for e in existing_entities]
+    )
+    prompt = f"""
+    Is the {type} "{new_entity_name}" the SAME person/place as any of these existing {type}s?
+    List: [{existing_list_str}]
+    
+    If yes, return the ID of the existing {type}.
+    If no, return null.
+    
+    Return as JSON: {{"match_id": ID or null}}
+    """
+
+    try:
+        response = client.chat.completions.create(
+            model=SUGGEST_MODEL,
+            messages=[
+                {
+                    "role": "system",
+                    "content": "You are an expert at identifying entity aliases and nicknames.",
+                },
+                {"role": "user", "content": prompt},
+            ],
+            response_format={"type": "json_object"},
+        )
+        content = response.choices[0].message.content
+        if not content:
+            return None
+
+        data = json.loads(content)
+        match_id = data.get("match_id")
+        if match_id:
+            for existing in existing_entities:
+                if str(existing["id"]) == str(match_id):
+                    return {**existing, "match_type": "fuzzy"}
+        return None
+    except Exception as e:
+        print(f"Entity Comparison Error: {e}")
+        return None

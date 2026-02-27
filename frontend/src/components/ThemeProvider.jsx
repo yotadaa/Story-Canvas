@@ -16,6 +16,11 @@ const applyTheme = (config) => {
     if (finalConfig.accent_color) root.style.setProperty('--accent-color', finalConfig.accent_color);
     if (finalConfig.bg_gradient_start) root.style.setProperty('--bg-color-1', finalConfig.bg_gradient_start);
     if (finalConfig.bg_gradient_end) root.style.setProperty('--bg-color-2', finalConfig.bg_gradient_end);
+    if (finalConfig.bg_base_color) {
+        root.style.setProperty('--bg-base-color', finalConfig.bg_base_color);
+    } else if (finalConfig.bg_gradient_start) {
+        root.style.setProperty('--bg-base-color', finalConfig.bg_gradient_start);
+    }
     if (finalConfig.text_primary) root.style.setProperty('--text-primary', finalConfig.text_primary);
     if (finalConfig.text_secondary) root.style.setProperty('--text-secondary', finalConfig.text_secondary);
 
@@ -81,6 +86,32 @@ const applyTheme = (config) => {
     root.style.setProperty('--node-radius', `${finalConfig.node_radius}px`);
     root.style.setProperty('--border-alpha', `${finalConfig.border_alpha}`);
     root.style.setProperty('--shadow-strength', `${finalConfig.shadow_strength}`);
+
+    const accentColors = Array.isArray(finalConfig.bg_accent_colors)
+        ? finalConfig.bg_accent_colors.filter(Boolean)
+        : (finalConfig.bg_accent_colors ? [finalConfig.bg_accent_colors] : []);
+    const fallbackAccent = finalConfig.accent_color || currentTemplate['--accent-color'] || '#2563eb';
+    const safeAccentColors = accentColors.length ? accentColors : [fallbackAccent];
+    const accentCount = Math.max(0, Math.min(3, Number(finalConfig.bg_accent_count ?? safeAccentColors.length)));
+    const accentOpacity = Number(finalConfig.bg_accent_opacity ?? defaultThemeConfig.bg_accent_opacity);
+    const accentBlur = Number(finalConfig.bg_accent_blur ?? defaultThemeConfig.bg_accent_blur);
+
+    const accentSlots = [0, 1, 2].map((idx) => {
+        if (idx >= accentCount) return 'rgba(0, 0, 0, 0)';
+        return safeAccentColors[idx % safeAccentColors.length] || fallbackAccent;
+    });
+
+    root.style.setProperty('--bg-accent-1', accentSlots[0]);
+    root.style.setProperty('--bg-accent-2', accentSlots[1]);
+    root.style.setProperty('--bg-accent-3', accentSlots[2]);
+    const safeAccentOpacity = Number.isFinite(accentOpacity)
+        ? Math.min(Math.max(accentOpacity, 0), 0.6)
+        : defaultThemeConfig.bg_accent_opacity;
+    const safeAccentBlur = Number.isFinite(accentBlur)
+        ? Math.min(Math.max(accentBlur, 0), 240)
+        : defaultThemeConfig.bg_accent_blur;
+    root.style.setProperty('--bg-accent-opacity', `${safeAccentOpacity}`);
+    root.style.setProperty('--bg-accent-blur', `${safeAccentBlur}px`);
 };
 
 const ThemeProvider = ({ children }) => {

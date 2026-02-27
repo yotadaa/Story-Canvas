@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, Trash2, Edit2, Check, X, GripVertical, BookOpen, FileText } from 'lucide-react';
+import { Plus, Trash2, Edit2, Check, X, GripVertical, BookOpen, FileText, Import } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
 import useStore from '../../store/useStore';
 import CustomInput from '../ui/CustomInput';
+import ImportChapterModal from '../modals/ImportChapterModal';
 
 const ChaptersPanel = () => {
     const { chapters, currentProjectId, addChapter, updateChapter, removeChapter, setActiveTab, setCurrentChapterId } = useStore();
@@ -13,6 +14,7 @@ const ChaptersPanel = () => {
     const [newTitle, setNewTitle] = useState('');
     const [editingId, setEditingId] = useState(null);
     const [editTitle, setEditTitle] = useState('');
+    const [importingChapter, setImportingChapter] = useState(null);
 
     const handleAdd = async () => {
         if (!newTitle.trim()) return;
@@ -146,6 +148,13 @@ const ChaptersPanel = () => {
                                             <FileText size={16} />
                                         </button>
                                         <button
+                                            onClick={() => setImportingChapter(chapter)}
+                                            className="p-1.5 text-gray-400 hover:text-green-500 hover:bg-green-50 rounded-lg opacity-0 group-hover:opacity-100 transition-all"
+                                            title="Import from Text"
+                                        >
+                                            <Import size={16} />
+                                        </button>
+                                        <button
                                             onClick={() => handleStartEdit(chapter)}
                                             className="p-1.5 text-gray-400 hover:text-blue-500 hover:bg-blue-50 rounded-lg opacity-0 group-hover:opacity-100 transition-all"
                                         >
@@ -164,6 +173,13 @@ const ChaptersPanel = () => {
                     ))}
                 </AnimatePresence>
             </div>
+
+            {importingChapter && (
+                <ImportChapterModal
+                    chapter={importingChapter}
+                    onClose={() => setImportingChapter(null)}
+                />
+            )}
         </div>
     );
 };

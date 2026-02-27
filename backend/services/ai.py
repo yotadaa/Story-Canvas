@@ -749,6 +749,7 @@ _SYNTHESIZER_TEMPLATE = (
     "Reasoning summary:\n{execution}\n\n"
     "Validator notes:\n{validation}\n\n"
     "Original intent:\n{intent}\n\n"
+    "{context_payload}\n\n"
     "{instruction_block}"
     "Rules:\n"
     "- Each idea: max 2 sentences (UNLESS the author requested a specific format like dialogue, then write as much as needed to fulfill the format).\n"
@@ -763,9 +764,17 @@ def _run_synthesizer(
     intent_text: str,
     execution_text: str,
     validation_text: str,
+    context: str,
+    characters: List[str],
+    project_title: str,
     detected_language: str,
     instruction: Optional[str] = None,
 ) -> List[str]:
+    c_block = f"Story context:\n{context.strip()[:1000]}" if context else "(no context)"
+    ch_block = "Active characters: " + ", ".join(characters) if characters else ""
+    proj_block = f"Project: {project_title}" if project_title else ""
+    context_payload = "\n\n".join(b for b in [proj_block, c_block, ch_block] if b)
+
     instr_block = (
         f"AUTHOR'S SPECIFIC REQUEST:\n{instruction}\n(You MUST fulfill this request exactly, prioritizing it over all other rules.)\n\n"
         if instruction
@@ -775,6 +784,7 @@ def _run_synthesizer(
         intent=intent_text,
         execution=execution_text,
         validation=validation_text,
+        context_payload=context_payload,
         language=detected_language,
         instruction_block=instr_block,
     )
@@ -1079,7 +1089,14 @@ def suggest_next_thinking(
     yield _step("synthesizer", "Response Synthesizer", "")
     try:
         final_ideas = _run_synthesizer(
-            intent_text, execution_text, validation_text, detected_language, instruction
+            intent_text,
+            execution_text,
+            validation_text,
+            context,
+            (characters or []),
+            project_title,
+            detected_language,
+            instruction,
         )
     except Exception as e:
         yield _step("synthesizer", "Response Synthesizer", f"⚠ Synthesis error: {e}")
@@ -1224,6 +1241,9 @@ def suggest_next_complex(
             intent_text,
             full_complex_reasoning,
             validation_text,
+            context,
+            (characters or []),
+            project_title,
             detected_language,
             instruction,
         )
